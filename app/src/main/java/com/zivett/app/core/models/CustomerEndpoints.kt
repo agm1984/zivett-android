@@ -182,7 +182,9 @@ data class BookJobBody(
 }
 
 /// Always the split pair — the server ignores a single `name`.
-@Serializable data class UpdateProfileBody(val firstName: String? = null, val lastName: String? = null, val email: String? = null, val phone: String? = null)
+/// `currentPassword` rides ONLY when the email changes: the server 422s
+/// `current_password` on a new email without the account's password.
+@Serializable data class UpdateProfileBody(val firstName: String? = null, val lastName: String? = null, val email: String? = null, val phone: String? = null, val currentPassword: String? = null)
 @Serializable data class PreferencesBody(val email: Map<String, Boolean>? = null, val sms: Boolean? = null)
 
 @Serializable
