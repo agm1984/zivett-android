@@ -572,7 +572,7 @@ fun CompanyJobDetailScreen(jobId: Int, openStart: Boolean = false, advanceOnOpen
                         }
 
                         // Danger zone — the one destructive act, kept at the very bottom.
-                        if (job.status in CompanyPresentation.withdrawable) {
+                        if (CompanyPresentation.canWithdraw(job.status, environment.session.user?.organizationRole)) {
                             Column(verticalArrangement = Arrangement.spacedBy(ZSpacing.xs), modifier = Modifier.padding(top = ZSpacing.lg)) {
                                 ZDivider()
                                 ZCaption("Can't do this job? Withdrawing returns it to the marketplace and affects your reliability record.")

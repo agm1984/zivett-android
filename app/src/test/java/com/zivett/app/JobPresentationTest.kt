@@ -2,6 +2,7 @@ package com.zivett.app
 
 import com.zivett.app.core.models.CompanySummary
 import com.zivett.app.core.models.JobStatus
+import com.zivett.app.core.models.OrganizationRole
 import com.zivett.app.core.models.Quote
 import com.zivett.app.core.models.QuoteStatus
 import com.zivett.app.design.ZTone
@@ -121,5 +122,14 @@ class JobPresentationTest {
         assertEquals("webp", CredentialFile.fileExtension(null, "RIFF....WEBPVP8 ".toByteArray()))
         assertEquals("pdf", CredentialFile.fileExtension(null, "RIFF....WAVEfmt ".toByteArray()))
         assertEquals("pdf", CredentialFile.fileExtension("application/octet-stream", "%PDF-1.4".toByteArray()))
+    }
+
+    /// Withdrawing is an org admin's call (403 for a member, even on the crew).
+    @Test fun onlyOrgAdminsAreOfferedWithdraw() {
+        assertTrue(CompanyPresentation.canWithdraw(JobStatus.ACCEPTED, OrganizationRole.ADMIN))
+        assertTrue(CompanyPresentation.canWithdraw(JobStatus.EN_ROUTE, OrganizationRole.ADMIN))
+        assertFalse(CompanyPresentation.canWithdraw(JobStatus.ACCEPTED, OrganizationRole.MEMBER))
+        assertFalse(CompanyPresentation.canWithdraw(JobStatus.ACCEPTED, null))
+        assertFalse(CompanyPresentation.canWithdraw(JobStatus.ARRIVED, OrganizationRole.ADMIN))
     }
 }
