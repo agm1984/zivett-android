@@ -2,6 +2,7 @@
 
 package com.zivett.app.core.models
 
+import com.zivett.app.core.network.ApiError
 import com.zivett.app.core.network.ApiRequest
 import com.zivett.app.core.network.ApiRequest.Method
 import com.zivett.app.core.network.JsonCoding
@@ -238,6 +239,18 @@ data class CompanyReferral(val code: String, val link: String, val reward: Rewar
 @Serializable data class StripeLink(val url: String)
 @Serializable data class PayoutsReady(val payoutsReady: Boolean = false)
 @Serializable data class WithdrawnResponse(val withdrawn: Boolean = false)
+
+@Serializable data class AdvanceBody(val from: String)
+
+/// The advance's 409 when the job had already left the stage the button
+/// showed: `{ code: "status_moved", message, job }` — the job is the
+/// server's current copy (JobResource), so the screen swaps it in.
+@Serializable data class StatusMoved(val code: String? = null, val message: String? = null, val job: Job? = null)
+
+val ApiError.statusMoved: StatusMoved?
+    get() = (this as? ApiError.Conflict)
+        ?.let { runCatching { JsonCoding.json.decodeFromString<StatusMoved>(it.body.decodeToString()) }.getOrNull() }
+        ?.takeIf { it.code == "status_moved" && it.job != null }
 /// `day` = that date's rows after the change (a whole-day block replaces
 /// its window rows); absent on an older server.
 @Serializable data class BlockedDateResponse(val blockedDate: AvailabilityResponse.BlockedDate, val day: List<AvailabilityResponse.BlockedDate>? = null)
@@ -386,8 +399,11 @@ object CompanyEndpoints {
 
     fun jobs() = ApiRequest.get<JobsResponse>("api/company/jobs")
     fun job(id: Int) = ApiRequest.get<JobResponse>("api/company/jobs/$id")
-    /// Advances to the NEXT stage server-side — no body.
-    fun advance(jobId: Int) = ApiRequest.post<JobResponse>("api/company/jobs/$jobId/advance")
+    /// Advances to the NEXT stage server-side. `from` is the status the
+    /// button was showing (a JobStatus wire value): a double tap, or a
+    /// retry on bad signal, then 409s `status_moved` instead of moving the
+    /// job two stages (see `ApiError.statusMoved`).
+    fun advance(jobId: Int, from: String) = ApiRequest.post<JobResponse, AdvanceBody>("api/company/jobs/$jobId/advance", AdvanceBody(from))
     fun assignment(jobId: Int) = ApiRequest.get<AssignmentRoster>("api/company/jobs/$jobId/assignment")
     fun assign(jobId: Int, userIds: List<Int>) = ApiRequest.post<AssignmentResult, CrewBody>("api/company/jobs/$jobId/assignment", CrewBody(userIds))
     /// "Start job" (org admins): confirms the crew — exactly `crew_size`

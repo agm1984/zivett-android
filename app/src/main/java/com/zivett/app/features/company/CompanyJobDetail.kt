@@ -65,6 +65,7 @@ import com.zivett.app.core.models.JobStatus
 import com.zivett.app.core.models.OrganizationRole
 import com.zivett.app.core.network.ApiClient
 import com.zivett.app.core.network.ApiError
+import com.zivett.app.core.models.statusMoved
 import com.zivett.app.core.network.ApiRequest
 import com.zivett.app.core.network.userMessage
 import com.zivett.app.core.reloaded
@@ -140,9 +141,19 @@ class CompanyJobDetailModel(val jobId: Int, private val client: ApiClient) {
 
     /// Refusals (`not_started`, `not_on_crew`, `crew_incomplete`) carry a
     /// message that says what's missing — it's shown as is.
+    /// A 409 `status_moved` (a teammate, or an earlier tap, moved it first)
+    /// swaps in the server's copy and says so.
     suspend fun advance() {
+        val from = job?.status ?: return
         busy = true
-        try { state = Loadable.Loaded(client.send(CompanyEndpoints.advance(jobId)).job) } catch (e: Exception) { toast = e.userMessage } finally { busy = false }
+        try {
+            state = Loadable.Loaded(client.send(CompanyEndpoints.advance(jobId, from.wire)).job)
+        } catch (e: ApiError) {
+            e.statusMoved?.job?.let { state = Loadable.Loaded(it) }
+            toast = e.userMessage
+        } catch (e: Exception) {
+            toast = e.userMessage
+        } finally { busy = false }
     }
 
     suspend fun withdraw(): Boolean {

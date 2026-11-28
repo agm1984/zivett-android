@@ -42,6 +42,7 @@ import com.zivett.app.core.models.Quote
 import com.zivett.app.core.models.QuoteBody
 import com.zivett.app.core.network.ApiClient
 import com.zivett.app.core.network.ApiError
+import com.zivett.app.core.models.statusMoved
 import com.zivett.app.core.network.userMessage
 import com.zivett.app.core.reloaded
 import com.zivett.app.design.ZBadge
@@ -289,7 +290,7 @@ class CompanyJobsModel(private val client: ApiClient) {
     suspend fun advance(job: Job) {
         busyId = job.id
         try {
-            val updated = client.send(CompanyEndpoints.advance(job.id)).job
+            val updated = client.send(CompanyEndpoints.advance(job.id, job.status.wire)).job
             state.value?.let { jobs ->
                 if (updated.status == JobStatus.INVOICED) {
                     state = Loadable.Loaded(jobs.filter { it.id != job.id })
@@ -297,7 +298,12 @@ class CompanyJobsModel(private val client: ApiClient) {
                     invoices = Loadable.Loading
                 } else state = Loadable.Loaded(jobs.map { if (it.id == job.id) updated else it })
             }
-        } catch (error: ApiError) { toast = error.userMessage } catch (_: Exception) { toast = "Could not update ${job.code ?: "that job"}. Please try again." } finally { busyId = null }
+        } catch (error: ApiError) {
+            // Already moved on (a teammate, or an earlier tap): show the
+            // row where it really is.
+            error.statusMoved?.job?.let { moved -> state.value?.let { jobs -> state = Loadable.Loaded(jobs.map { if (it.id == job.id) moved else it }) } }
+            toast = error.userMessage
+        } catch (_: Exception) { toast = "Could not update ${job.code ?: "that job"}. Please try again." } finally { busyId = null }
     }
 
     /// The Start job picker's roster — for whichever row opened it.

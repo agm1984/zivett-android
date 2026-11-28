@@ -286,7 +286,9 @@ class MyDayModel(private val client: ApiClient) {
     }
 
     /// The ZiVETT job's next stage (arrived, start work, work complete).
-    suspend fun advance(job: DayJob) = act(job, null) { client.send(CompanyEndpoints.advance(job.id)) }
+    /// `from` is the stage the card showed; a 409 `status_moved` toasts the
+    /// server's sentence and `act` re-reads the day, so the card catches up.
+    suspend fun advance(job: DayJob) = act(job, null) { client.send(CompanyEndpoints.advance(job.id, job.status)) }
 
     /// An own job's Start (starts your job timer) or Finish (stops every one).
     suspend fun ownStatus(job: DayJob, status: String) = act(job, if (status == OwnJobStatus.COMPLETED) "${job.code ?: job.title} finished" else "${job.code ?: job.title} started. The job timer is running") {
