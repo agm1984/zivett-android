@@ -26,6 +26,13 @@ object CompanyPresentation {
     /// `companyWithdrawable`.
     val withdrawable: Set<JobStatus> = setOf(JobStatus.ACCEPTED, JobStatus.EN_ROUTE)
 
+    /// Whether to offer "Withdraw from this job": a withdrawable status AND
+    /// an org admin. Withdrawing commits the whole company (its reliability
+    /// record, a feed cooldown), so the server 403s a member, even one on
+    /// the crew (`ActiveJobController@withdraw`, 2026-11-28).
+    fun canWithdraw(status: JobStatus, organizationRole: OrganizationRole?): Boolean =
+        status in withdrawable && organizationRole == OrganizationRole.ADMIN
+
     /// Statuses a dispatcher can (re)assign in — `Assignments::ASSIGNABLE_STATUSES`.
     val assignable: Set<JobStatus> = setOf(JobStatus.ACCEPTED, JobStatus.EN_ROUTE, JobStatus.ARRIVED, JobStatus.IN_PROGRESS)
 

@@ -29,7 +29,8 @@ class JobArea(
     /// the thread. The store-policy control, next to `report`.
     val blockUser: (Int, Int) -> ApiRequest<BlockResponse>,
     val unblockUser: (Int, Int) -> ApiRequest<BlockResponse>,
-    val location: (Int) -> ApiRequest<JobLocation>,
+    /// (job id, after point id) — null `after` is the whole trail.
+    val location: (Int, Int?) -> ApiRequest<JobLocation>,
     val invoiceDetail: (Int) -> ApiRequest<InvoiceResponse>,
     val payInvoice: (Int, String?, Int) -> ApiRequest<InvoiceResponse>,
     val warranties: () -> ApiRequest<JobsResponse> = { CustomerEndpoints.warranties() },
@@ -67,7 +68,7 @@ class JobArea(
             sendMessage = { job, body -> CustomerEndpoints.sendMessage(job, body) },
             blockUser = { job, user -> CustomerEndpoints.blockUser(job, user) },
             unblockUser = { job, user -> CustomerEndpoints.unblockUser(job, user) },
-            location = { CustomerEndpoints.location(it) },
+            location = { id, after -> CustomerEndpoints.location(id, after) },
             invoiceDetail = { CustomerEndpoints.invoice(it) },
             payInvoice = { invoice, coupon, tip -> CustomerEndpoints.pay(invoice, coupon, tip) },
         )
@@ -92,7 +93,7 @@ class JobArea(
             sendMessage = { job, body -> BusinessEndpoints.sendMessage(job, body) },
             blockUser = { job, user -> BusinessEndpoints.blockUser(job, user) },
             unblockUser = { job, user -> BusinessEndpoints.unblockUser(job, user) },
-            location = { BusinessEndpoints.location(it) },
+            location = { id, after -> BusinessEndpoints.location(id, after) },
             invoiceDetail = { BusinessEndpoints.invoice(it) },
             payInvoice = { invoice, coupon, tip -> BusinessEndpoints.pay(invoice, coupon, tip) },
             warranties = { BusinessEndpoints.warranties() },
@@ -120,7 +121,7 @@ class JobArea(
             sendMessage = { job, body -> CompanyEndpoints.sendMessage(job, body) },
             blockUser = { job, user -> CompanyEndpoints.blockUser(job, user) },
             unblockUser = { job, user -> CompanyEndpoints.unblockUser(job, user) },
-            location = { CompanyEndpoints.location(it) },
+            location = { id, after -> CompanyEndpoints.location(id, after) },
             invoiceDetail = { CompanyEndpoints.invoice(it) },
             payInvoice = customer.payInvoice,
         )

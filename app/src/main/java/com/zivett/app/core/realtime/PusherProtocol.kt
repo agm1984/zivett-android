@@ -1,8 +1,6 @@
 package com.zivett.app.core.realtime
 
 import com.zivett.app.core.models.AppNotification
-import com.zivett.app.core.models.JobLocation
-import com.zivett.app.core.models.Message
 import com.zivett.app.core.models.RouteParam
 import com.zivett.app.core.network.JsonCoding
 import com.zivett.app.core.network.LaravelInstantSerializer
@@ -66,7 +64,7 @@ object RealtimeBackoff {
 /// JSON. Names verified against the Laravel side:
 /// - notifications: Laravel's default class-name event on
 ///   `App.Models.User.{id}` with `MarketplaceEvent::toArray` + id/type
-/// - `message.sent` on `conversation.{id}` (`App\Events\MessageSent`)
+/// - `message.sent` on `conversation.{id}` (`App\Events\MessageSent`) — a PING
 /// - `location.updated` on `job.{id}.location` (`App\Events\LocationUpdated`)
 /// - `job.updated` on `job.{id}` (`App\Events\JobUpdated`) — a PING
 object RealtimeEvents {
@@ -84,23 +82,18 @@ object RealtimeEvents {
     @Serializable
     data class PushedNotification(val id: String, val title: String, val body: String? = null, val routeName: String? = null, val routeParams: Map<String, RouteParam>? = null)
 
-    /// `MessageSent::broadcastWith` — no `mine`/`read`; the consumer
-    /// derives them from the signed-in user.
+    /// `MessageSent::broadcastWith` — a PING since 2026-11-28, never the
+    /// message: Reverb checks access only at subscribe time, so a screen
+    /// left open after losing access would keep reading the thread. The
+    /// consumer refetches the thread (which re-checks access).
     @Serializable
-    data class PushedMessage(
-        val id: Int,
-        val conversationId: Int,
-        val senderId: Int,
-        val sender: String,
-        val body: String,
-        @Serializable(with = LaravelInstantSerializer::class) val createdAt: Instant? = null,
-        /// "Harbour Plumbing · Tech" — absent on older servers.
-        val senderLabel: String? = null,
-    )
+    data class PushedMessagePing(val id: Int, val conversationId: Int? = null, val senderId: Int? = null)
 
-    /// `LocationUpdated::broadcastWith`.
+    /// `LocationUpdated::broadcastWith` — a PING since 2026-11-28 (`{ id,
+    /// at }`, no position): the consumer fetches `?after={last id}`, which
+    /// re-checks access every time.
     @Serializable
-    data class PushedPoint(val lat: Double, val lng: Double, @Serializable(with = LaravelInstantSerializer::class) val at: Instant? = null)
+    data class PushedLocationPing(val id: Int, @Serializable(with = LaravelInstantSerializer::class) val at: Instant? = null)
 
     /// `JobUpdated::broadcastWith`. Status stays a string so a status
     /// this build doesn't know can't break the ping.
@@ -121,15 +114,11 @@ object RealtimeEvents {
         return AppNotification(pushed.id, pushed.title, pushed.body, pushed.routeName, pushed.routeParams, read = false, createdAt = Instant.now())
     }
 
-    fun message(payload: String, currentUserId: Int?): Message? {
-        val pushed = runCatching { JsonCoding.json.decodeFromString<PushedMessage>(payload) }.getOrNull() ?: return null
-        return Message(pushed.id, pushed.senderId, pushed.sender, pushed.body, mine = pushed.senderId == currentUserId, read = true, createdAt = pushed.createdAt, senderLabel = pushed.senderLabel)
-    }
+    fun messagePing(payload: String): PushedMessagePing? =
+        runCatching { JsonCoding.json.decodeFromString<PushedMessagePing>(payload) }.getOrNull()
 
-    fun point(payload: String): JobLocation.Point? {
-        val pushed = runCatching { JsonCoding.json.decodeFromString<PushedPoint>(payload) }.getOrNull() ?: return null
-        return JobLocation.Point(pushed.lat, pushed.lng, pushed.at)
-    }
+    fun locationPing(payload: String): PushedLocationPing? =
+        runCatching { JsonCoding.json.decodeFromString<PushedLocationPing>(payload) }.getOrNull()
 }
 
 @Suppress("unused")

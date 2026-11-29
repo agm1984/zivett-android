@@ -74,8 +74,9 @@ class ReviewPassTest {
     @Test fun threadRowsAndLivePayloadsDecodeTheLabel() {
         val row = JsonCoding.json.decodeFromString<Message>("""{"id":1,"sender_id":2,"sender":"Mike R.","body":"Hi","sender_role":"pro_tech","sender_label":"Harbour Plumbing · Tech","conversation_id":5}""")
         assertEquals("Harbour Plumbing · Tech", row.senderLabel)
-        val live = RealtimeEvents.message("""{"id":1,"conversation_id":5,"sender_id":2,"sender":"Mike R.","body":"Hi","sender_label":"Homeowner"}""", currentUserId = 7)
-        assertEquals("Homeowner", live?.senderLabel)
+        // Live messages are pings now: the label arrives with the refetched thread.
+        val live = RealtimeEvents.messagePing("""{"id":1,"conversation_id":5,"sender_id":2}""")
+        assertEquals(2, live?.senderId)
     }
 
     @Test fun bookerPhoneIsTapToCallWhileTheVisitIsLive() {

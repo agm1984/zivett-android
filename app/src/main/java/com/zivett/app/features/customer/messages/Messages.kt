@@ -85,6 +85,7 @@ import com.zivett.app.features.company.Dates
 import com.zivett.app.features.customer.jobs.JobDetailModel
 import com.zivett.app.features.customer.jobs.ReportProblemSheet
 import com.zivett.app.features.shared.LocalNav
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -193,17 +194,31 @@ class ConversationModel(val jobId: Int, private val client: ApiClient, val area:
     val blockable: List<ConversationParticipant> get() = participants.filter { !it.blocked }
     val blocked: List<ConversationParticipant> get() = participants.filter { it.blocked }
 
-    /// A pushed message on this thread. Deduped by id — our own sends
-    /// echo back (the app sends no socket-id for exclusion), and the
-    /// poll fallback may have raced us. The socket is not filtered
-    /// server-side, so a blocked sender's message is dropped here.
-    fun receive(event: String, payload: String) {
-        if (event != RealtimeEvents.messageSent) return
-        val message = RealtimeEvents.message(payload, currentUserId) ?: return
-        if (blocked.any { it.id == message.senderId }) return
-        val messages = state.value ?: return
-        if (messages.any { it.id == message.id }) return
-        state = Loadable.Loaded(messages + message)
+    /// Whether a live `message.sent` ping should refetch the thread. The
+    /// ping carries no body (`{ id, conversation_id, sender_id }`): our
+    /// own sends echo back (the app sends no socket-id for exclusion),
+    /// the socket is not filtered for blocked senders, and the poll may
+    /// already have the message, so all three are skipped.
+    fun wantsRefetch(event: String, payload: String): Boolean {
+        if (event != RealtimeEvents.messageSent) return false
+        val ping = RealtimeEvents.messagePing(payload) ?: return false
+        if (ping.senderId != null && ping.senderId == currentUserId) return false
+        if (blocked.any { it.id == ping.senderId }) return false
+        return state.value?.none { it.id == ping.id } ?: true
+    }
+
+    private var pendingRefetch: kotlinx.coroutines.Job? = null
+
+    /// A live ping: refetch the thread (the same GET the screen loads
+    /// with, so the server re-checks access and marks it read) and
+    /// replace the messages. A burst of pings folds into one fetch.
+    fun receive(event: String, payload: String, scope: CoroutineScope, debounceMillis: Long = 400) {
+        if (!wantsRefetch(event, payload)) return
+        pendingRefetch?.cancel()
+        pendingRefetch = scope.launch {
+            delay(debounceMillis)
+            load()
+        }
     }
 
     val canSend: Boolean get() = !sending && draft.isNotBlank()
@@ -289,7 +304,7 @@ fun ConversationScreen(jobId: Int, title: String, subtitle: String?, readOnly: B
     }
     val conversationId = model.conversationId
     DisposableEffect(conversationId) {
-        val live = conversationId?.let { id -> environment.realtime.subscribe("conversation.$id") { event, payload -> model.receive(event, payload) } }
+        val live = conversationId?.let { id -> environment.realtime.subscribe("conversation.$id") { event, payload -> model.receive(event, payload, scope) } }
         onDispose { live?.cancel() }
     }
     val count = model.state.value?.size ?: 0

@@ -199,7 +199,8 @@ object BusinessEndpoints {
     fun sendMessage(jobId: Int, body: String) = ApiRequest.post<MessageResponse, Map<String, String>>("api/business/requests/$jobId/conversation/messages", mapOf("body" to body))
     fun blockUser(jobId: Int, userId: Int) = ApiRequest.post<BlockResponse, Map<String, Int>>("api/business/requests/$jobId/conversation/block", mapOf("user_id" to userId))
     fun unblockUser(jobId: Int, userId: Int) = ApiRequest.delete<BlockResponse>("api/business/requests/$jobId/conversation/block/$userId")
-    fun location(jobId: Int) = ApiRequest.get<JobLocation>("api/business/requests/$jobId/location")
+    /// `after` (a point id) returns only the newer points.
+    fun location(jobId: Int, after: Int? = null) = ApiRequest.get<JobLocation>("api/business/requests/$jobId/location", query = listOfNotNull(after?.let { "after" to it.toString() }))
     fun uploadPhotos(jobId: Int, photos: List<ByteArray>): ApiRequest<PhotosResponse> {
         val form = MultipartForm()
         photos.forEachIndexed { i, data -> form.addFile("photos[]", "photo-$i.jpg", "image/jpeg", data) }

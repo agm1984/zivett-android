@@ -62,6 +62,8 @@ class ProfileModel(private val client: ApiClient, private val area: ProfileArea 
     var lastName by mutableStateOf("")
     var email by mutableStateOf("")
     var phone by mutableStateOf("")
+    /// Asked for only while the email is being changed.
+    var currentPassword by mutableStateOf("")
     var saving by mutableStateOf(false)
     var fieldErrors by mutableStateOf<Map<String, String>>(emptyMap())
     var notice by mutableStateOf<String?>(null)
@@ -83,12 +85,22 @@ class ProfileModel(private val client: ApiClient, private val area: ProfileArea 
             return firstName != profile.firstName || lastName != profile.lastName || email != profile.email || phone != (profile.phone ?: "")
         }
 
+    /// Whether the typed email is a NEW address (trimmed, case-insensitive),
+    /// which is when the server wants the current password.
+    val emailChanged: Boolean
+        get() = state.value?.profile?.let { emailDiffers(email, it.email) } ?: false
+
+    /// The PATCH body: the password goes only with a changed email.
+    fun body(): UpdateProfileBody =
+        UpdateProfileBody(firstName.trim(), lastName.trim(), email, phone.ifEmpty { null }, currentPassword.takeIf { emailChanged })
+
     suspend fun save(session: AuthSession) {
         if (!isDirty || saving) return
         saving = true; fieldErrors = emptyMap(); error = null; notice = null
         try {
-            val updated = client.send(area.updateProfile(UpdateProfileBody(firstName.trim(), lastName.trim(), email, phone.ifEmpty { null })))
+            val updated = client.send(area.updateProfile(body()))
             state = Loadable.Loaded(updated)
+            currentPassword = ""
             notice = if (updated.profile.emailVerified) "Profile saved." else "Profile saved. Check your inbox to verify the new email."
             runCatching { session.refreshUser() }
         } catch (apiError: ApiError) {
@@ -98,6 +110,11 @@ class ProfileModel(private val client: ApiClient, private val area: ProfileArea 
         } finally {
             saving = false
         }
+    }
+
+    companion object {
+        fun emailDiffers(edited: String, current: String): Boolean =
+            !edited.trim().equals(current.trim(), ignoreCase = true)
     }
 
     /* Phone verification: a 6-digit OTP through the server's SMS seam.
@@ -221,6 +238,12 @@ fun ProfileScreen(area: ProfileArea, onBack: (() -> Unit)?, actions: @Composable
                     ZTextField("Email", model.email, { model.email = it }, error = model.fieldErrors["email"], keyboardType = KeyboardType.Email, corner = {
                         ZBadge(if (profile.profile.emailVerified) "Verified" else "Unverified", if (profile.profile.emailVerified) ZTone.SUCCESS else ZTone.WARNING)
                     })
+                    // A new email needs the account's password (the server
+                    // 422s current_password without it).
+                    if (model.emailChanged) {
+                        ZTextField("Current password", model.currentPassword, { model.currentPassword = it }, error = model.fieldErrors["current_password"], secure = true)
+                        ZCaption("Enter your password to change your email address.")
+                    }
                     ZTextField("Phone", model.phone, { model.phone = it }, placeholder = "(555) 012-3456", error = model.fieldErrors["phone"], keyboardType = KeyboardType.Phone, corner = {
                         ZBadge(if (profile.profile.phoneVerified) "Verified" else "Unverified", if (profile.profile.phoneVerified) ZTone.SUCCESS else ZTone.WARNING)
                     })
