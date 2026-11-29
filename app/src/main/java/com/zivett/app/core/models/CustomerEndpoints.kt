@@ -25,7 +25,8 @@ object CustomerEndpoints {
     fun warranties() = ApiRequest.get<JobsResponse>("api/customer/warranties")
     fun invoices() = ApiRequest.get<InvoicesResponse>("api/customer/invoices")
     fun invoice(id: Int) = ApiRequest.get<InvoiceResponse>("api/customer/invoices/$id")
-    fun location(jobId: Int) = ApiRequest.get<JobLocation>("api/customer/jobs/$jobId/location")
+    /// `after` (a point id) returns only the newer points.
+    fun location(jobId: Int, after: Int? = null) = ApiRequest.get<JobLocation>("api/customer/jobs/$jobId/location", query = listOfNotNull(after?.let { "after" to it.toString() }))
 
     // Job actions
     fun cancel(jobId: Int) = ApiRequest.post<JobResponse>("api/customer/jobs/$jobId/cancel")

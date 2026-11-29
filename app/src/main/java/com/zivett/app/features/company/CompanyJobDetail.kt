@@ -506,7 +506,7 @@ fun CompanyJobDetailScreen(jobId: Int, openStart: Boolean = false, advanceOnOpen
 
                         // The same breadcrumb the booker watches — the dispatcher's view of the crew's progress.
                         if (job.lat != null && job.status in setOf(JobStatus.EN_ROUTE, JobStatus.ARRIVED)) {
-                            JobTrackingMap(job, JobArea.companyThread, locationRequest = { CompanyEndpoints.location(it) }, modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(ZRadius.panel)))
+                            JobTrackingMap(job, JobArea.companyThread, locationRequest = { id, after -> CompanyEndpoints.location(id, after) }, modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(ZRadius.panel)))
                         }
 
                         // Directions + customer

@@ -421,7 +421,8 @@ object CompanyEndpoints {
     fun sendMessage(jobId: Int, body: String) = ApiRequest.post<MessageResponse, Map<String, String>>("api/company/jobs/$jobId/conversation/messages", mapOf("body" to body))
     fun blockUser(jobId: Int, userId: Int) = ApiRequest.post<BlockResponse, Map<String, Int>>("api/company/jobs/$jobId/conversation/block", mapOf("user_id" to userId))
     fun unblockUser(jobId: Int, userId: Int) = ApiRequest.delete<BlockResponse>("api/company/jobs/$jobId/conversation/block/$userId")
-    fun location(jobId: Int) = ApiRequest.get<JobLocation>("api/company/jobs/$jobId/location")
+    /// `after` (a point id) returns only the newer points.
+    fun location(jobId: Int, after: Int? = null) = ApiRequest.get<JobLocation>("api/company/jobs/$jobId/location", query = listOfNotNull(after?.let { "after" to it.toString() }))
     /// `kind` is `before` or `after` (evidence photos).
     fun uploadPhotos(jobId: Int, kind: String, photos: List<ByteArray>): ApiRequest<PhotosResponse> {
         val form = MultipartForm()

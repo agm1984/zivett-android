@@ -194,12 +194,13 @@ class DecodingTest {
 
 class PusherProtocolTest {
     @Test fun decodesAServerFrameWithItsStringPayload() {
-        val raw = """{"event":"location.updated","channel":"private-job.7.location","data":"{\"lat\":49.1,\"lng\":-123.9,\"at\":\"2026-08-29T20:00:00.000000Z\"}"}"""
+        // `location.updated` is a ping: the point's id and time, no position.
+        val raw = """{"event":"location.updated","channel":"private-job.7.location","data":"{\"id\":31,\"at\":\"2026-08-29T20:00:00.000000Z\"}"}"""
         val frame = PusherProtocol.decodeFrame(raw)!!
         assertEquals("location.updated", frame.event)
         assertEquals("private-job.7.location", frame.channel)
-        val point = RealtimeEvents.point(frame.payload)!!
-        assertEquals(49.1, point.lat, 0.0); assertEquals(-123.9, point.lng, 0.0); assertNotNull(point.at)
+        val ping = RealtimeEvents.locationPing(frame.payload)!!
+        assertEquals(31, ping.id); assertNotNull(ping.at)
     }
 
     @Test fun parsesConnectionEstablished() {

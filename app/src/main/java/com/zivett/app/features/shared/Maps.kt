@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import com.zivett.app.design.ZSpacing
 import com.zivett.app.design.ZType
 import com.zivett.app.features.customer.home.CustomerHomeLogic
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
@@ -75,9 +77,11 @@ private fun clippedHost(map: MapView): android.widget.FrameLayout = android.widg
 /// live over the job's location channel with a 30s poll fallback. The
 /// web uses Leaflet over OpenStreetMap; osmdroid draws the same tiles.
 @Composable
-fun JobTrackingMap(job: Job, area: JobArea = JobArea.customer, locationRequest: ((Int) -> ApiRequest<JobLocation>)? = null, modifier: Modifier = Modifier) {
+fun JobTrackingMap(job: Job, area: JobArea = JobArea.customer, locationRequest: ((Int, Int?) -> ApiRequest<JobLocation>)? = null, modifier: Modifier = Modifier) {
     val environment = LocalAppEnvironment.current
-    var location by remember(job.id) { mutableStateOf<JobLocation?>(null) }
+    val trail = remember(job.id) { LiveTrail { after -> environment.client.send((locationRequest ?: area.location)(job.id, after)) } }
+    val location = trail.location
+    val scope = rememberCoroutineScope()
     var framed by remember(job.id) { mutableStateOf(false) }
     val mapView = remember { mutableStateOf<MapView?>(null) }
 
@@ -85,9 +89,7 @@ fun JobTrackingMap(job: Job, area: JobArea = JobArea.customer, locationRequest: 
     /// rather than pretending the dot is live (JobTrackingMap.vue's rule).
     val stale = location?.updatedAt?.let { Instant.now().epochSecond - it.epochSecond >= 180 } ?: true
 
-    suspend fun refresh() {
-        location = runCatching { environment.client.send((locationRequest ?: area.location)(job.id)) }.getOrNull()
-    }
+    suspend fun refresh() = trail.load()
 
     LaunchedEffect(job.id) {
         // The trail so far, then live points; the poll is the fallback
@@ -99,11 +101,10 @@ fun JobTrackingMap(job: Job, area: JobArea = JobArea.customer, locationRequest: 
         }
     }
     DisposableEffect(job.id) {
+        // A ping names the new point; the trail fetches what's after the
+        // last one drawn.
         val live = environment.realtime.subscribe(RealtimeEvents.jobLocationChannel(job.id)) { event, payload ->
-            if (event != RealtimeEvents.locationUpdated) return@subscribe
-            val point = RealtimeEvents.point(payload) ?: return@subscribe
-            val current = location ?: JobLocation()
-            location = current.copy(points = current.points + point, updatedAt = point.at ?: Instant.now())
+            scope.launch { trail.ping(event, payload) }
         }
         onDispose { live.cancel() }
     }

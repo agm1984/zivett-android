@@ -1,7 +1,6 @@
 package com.zivett.app.core.realtime
 
 import com.zivett.app.core.models.AppNotification
-import com.zivett.app.core.models.JobLocation
 import com.zivett.app.core.models.RouteParam
 import com.zivett.app.core.network.JsonCoding
 import com.zivett.app.core.network.LaravelInstantSerializer
@@ -90,9 +89,11 @@ object RealtimeEvents {
     @Serializable
     data class PushedMessagePing(val id: Int, val conversationId: Int? = null, val senderId: Int? = null)
 
-    /// `LocationUpdated::broadcastWith`.
+    /// `LocationUpdated::broadcastWith` — a PING since 2026-11-28 (`{ id,
+    /// at }`, no position): the consumer fetches `?after={last id}`, which
+    /// re-checks access every time.
     @Serializable
-    data class PushedPoint(val lat: Double, val lng: Double, @Serializable(with = LaravelInstantSerializer::class) val at: Instant? = null)
+    data class PushedLocationPing(val id: Int, @Serializable(with = LaravelInstantSerializer::class) val at: Instant? = null)
 
     /// `JobUpdated::broadcastWith`. Status stays a string so a status
     /// this build doesn't know can't break the ping.
@@ -116,10 +117,8 @@ object RealtimeEvents {
     fun messagePing(payload: String): PushedMessagePing? =
         runCatching { JsonCoding.json.decodeFromString<PushedMessagePing>(payload) }.getOrNull()
 
-    fun point(payload: String): JobLocation.Point? {
-        val pushed = runCatching { JsonCoding.json.decodeFromString<PushedPoint>(payload) }.getOrNull() ?: return null
-        return JobLocation.Point(pushed.lat, pushed.lng, pushed.at)
-    }
+    fun locationPing(payload: String): PushedLocationPing? =
+        runCatching { JsonCoding.json.decodeFromString<PushedLocationPing>(payload) }.getOrNull()
 }
 
 @Suppress("unused")
