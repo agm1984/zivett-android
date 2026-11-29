@@ -14,8 +14,10 @@ import com.zivett.app.core.network.PreviewApiClient
 import com.zivett.app.core.realtime.RealtimeEvents
 import com.zivett.app.features.customer.messages.ConversationModel
 import com.zivett.app.features.customer.messages.MessagesInbox
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,15 +76,35 @@ class ConversationModelTest {
         assertTrue(client.sent.contains("DELETE api/customer/jobs/5/conversation/block/9"))
     }
 
-    @Test fun liveMessagesFromABlockedSenderAreDropped() = runTest {
-        val client = PreviewApiClient(mapOf("api/customer/jobs/5/conversation" to conversation(emptyList(), blocked = true)))
+    /// `message.sent` is a ping (`{ id, conversation_id, sender_id }`):
+    /// your own, a blocked sender's and one already in the thread are
+    /// skipped; anything else refetches the thread.
+    @Test fun livePingsSkipOwnBlockedAndKnownMessages() = runTest {
+        val client = PreviewApiClient(mapOf("api/customer/jobs/5/conversation" to conversation(listOf(message(1, 9, "Hi")), blocked = true)))
         val model = ConversationModel(5, client).also { it.currentUserId = 3 }
         model.load()
 
-        model.receive(RealtimeEvents.messageSent, """{"id":40,"conversation_id":77,"sender_id":9,"sender":"Ravi Sandhu","body":"Still here","created_at":"2026-09-06T10:00:00.000000Z"}""")
-        model.receive(RealtimeEvents.messageSent, """{"id":41,"conversation_id":77,"sender_id":12,"sender":"Dana Cole","body":"Hello","created_at":"2026-09-06T10:00:01.000000Z"}""")
+        assertFalse(model.wantsRefetch(RealtimeEvents.messageSent, """{"id":40,"conversation_id":77,"sender_id":9}""")) // blocked
+        assertFalse(model.wantsRefetch(RealtimeEvents.messageSent, """{"id":41,"conversation_id":77,"sender_id":3}""")) // your own
+        assertFalse(model.wantsRefetch(RealtimeEvents.messageSent, """{"id":1,"conversation_id":77,"sender_id":12}""")) // already drawn
+        assertFalse(model.wantsRefetch("job.updated", """{"id":42,"conversation_id":77,"sender_id":12}"""))
+        assertFalse(model.wantsRefetch(RealtimeEvents.messageSent, "not json"))
+        assertTrue(model.wantsRefetch(RealtimeEvents.messageSent, """{"id":42,"conversation_id":77,"sender_id":12}"""))
+    }
 
-        assertEquals(listOf(41), model.state.value?.map { it.id })
+    @Test fun aBurstOfPingsRefetchesTheThreadOnce() = runTest {
+        val client = PreviewApiClient(mapOf("api/customer/jobs/5/conversation" to conversation(listOf(message(1, 12, "Hi")), blocked = false)))
+        val model = ConversationModel(5, client).also { it.currentUserId = 3 }
+        model.load()
+        client.sent.clear()
+        client.responses["api/customer/jobs/5/conversation"] = conversation(listOf(message(1, 12, "Hi"), message(2, 12, "Hello"), message(3, 12, "Still here")), blocked = false)
+
+        model.receive(RealtimeEvents.messageSent, """{"id":2,"conversation_id":77,"sender_id":12}""", this)
+        model.receive(RealtimeEvents.messageSent, """{"id":3,"conversation_id":77,"sender_id":12}""", this)
+        advanceUntilIdle()
+
+        assertEquals(listOf("GET api/customer/jobs/5/conversation"), client.sent)
+        assertEquals(listOf(1, 2, 3), model.state.value?.map { it.id })
     }
 
     @Test fun aBlockRejectionSurfacesTheServerMessage() = runTest {

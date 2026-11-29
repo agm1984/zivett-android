@@ -228,9 +228,10 @@ class PusherProtocolTest {
     @Test fun pushedPayloadsBecomeModels() {
         val row = RealtimeEvents.notification("""{"id":"uuid-1","title":"Quotes are ready","body":"Pick your pro.","route_name":"customer.jobs.show","route_params":{"id":"Z-93U4H3"},"type":"App\\Notifications\\MarketplaceEvent"}""")!!
         assertEquals("uuid-1", row.id); assertFalse(row.read); assertEquals("Z-93U4H3", row.jobRef); assertNotNull(row.createdAt)
-        val payload = """{"id":41,"conversation_id":9,"sender_id":3,"sender":"Mike R.","body":"On my way","created_at":"2026-08-29T20:00:00.000000Z"}"""
-        assertFalse(RealtimeEvents.message(payload, 8)!!.mine)
-        assertTrue(RealtimeEvents.message(payload, 3)!!.mine)
+        // `message.sent` is a ping: no body, only who sent which message.
+        val ping = RealtimeEvents.messagePing("""{"id":41,"conversation_id":9,"sender_id":3}""")!!
+        assertEquals(41, ping.id); assertEquals(9, ping.conversationId); assertEquals(3, ping.senderId)
+        assertNull(RealtimeEvents.messagePing("""{"conversation_id":9}"""))
         assertEquals("Illuminate\\Notifications\\Events\\BroadcastNotificationCreated", RealtimeEvents.notificationCreated)
     }
 
