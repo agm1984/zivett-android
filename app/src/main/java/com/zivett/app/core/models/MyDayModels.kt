@@ -176,6 +176,11 @@ object MyDayEndpoints {
     /// Crew only; clocking in stops a clock left running elsewhere.
     fun clockIn(id: Int) = ApiRequest.post<OwnJobResponse>("api/company/own-jobs/$id/clock-in")
     fun clockOut(id: Int) = ApiRequest.post<OwnJobResponse>("api/company/own-jobs/$id/clock-out")
+    /// The crew's mount of the job record (`kind` before | after | other).
+    fun addOwnJobMedia(id: Int, kind: String, item: com.zivett.app.core.media.PreparedMedia) =
+        ApiRequest.multipart<OwnJobResponse>("api/company/own-jobs/$id/photos", JobRecordMedia.form(kind, item))
+    /// Your own uploads (any, for an org admin).
+    fun deleteOwnJobPhoto(id: Int, photoId: Int) = ApiRequest.delete<OwnJobResponse>("api/company/own-jobs/$id/photos/$photoId")
 
     /// The dispatcher's planned arrival inside the agreed window (org
     /// admins; "HH:MM" on a quarter hour, null = any time).
