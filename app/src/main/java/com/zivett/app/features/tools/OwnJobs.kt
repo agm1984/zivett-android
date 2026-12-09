@@ -87,6 +87,7 @@ import com.zivett.app.features.company.MyDayLogic
 import com.zivett.app.features.company.OwnJobLogic
 import com.zivett.app.features.company.QuoteLineLogic
 import com.zivett.app.features.shared.LocalNavBadges
+import com.zivett.app.features.shared.FromTheirRequestCard
 import com.zivett.app.features.shared.RecordMediaCard
 import com.zivett.app.features.shared.RecordMediaUpload
 import kotlinx.coroutines.CancellationException
@@ -347,6 +348,7 @@ fun ProJobScreen(jobId: Int, nav: ToolsNav) {
                         }
 
                         RecordCard(j, model, onAddTime = { addingTime = true })
+                        FromTheirRequestCard(j.requestMedia)
 
                         j.money?.let { money ->
                             ZCard {

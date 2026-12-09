@@ -52,6 +52,7 @@ import com.zivett.app.features.customer.jobs.JobPresentation
 import com.zivett.app.features.shared.LocalNavBadges
 import com.zivett.app.core.media.MediaImport
 import com.zivett.app.core.models.JobRecordMedia
+import com.zivett.app.features.shared.FromTheirRequestCard
 import com.zivett.app.features.shared.RecordMediaCard
 import com.zivett.app.features.shared.RecordMediaUpload
 import kotlinx.coroutines.CancellationException
@@ -275,6 +276,7 @@ fun OwnJobScreen(jobId: Int, onBack: () -> Unit) {
                             onAdd = { kind, result -> model.addMedia(kind, result) },
                             onDelete = { photo -> scope.launch { model.deletePhoto(photo.id, photo.isVideo) } },
                         )
+                        FromTheirRequestCard(job.requestMedia)
                         Spacer(Modifier.padding(ZSpacing.lg))
                     }
                 }

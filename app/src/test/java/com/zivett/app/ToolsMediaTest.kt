@@ -13,6 +13,9 @@ import com.zivett.app.core.network.ApiError
 import com.zivett.app.core.network.JsonCoding
 import com.zivett.app.core.network.PreviewApiClient
 import com.zivett.app.features.company.OwnJobModel
+import com.zivett.app.features.shared.RequestMediaLogic
+import com.zivett.app.features.tools.ToolsFormat
+import java.time.Instant
 import com.zivett.app.features.tools.ProJobModel
 import kotlinx.coroutines.test.runTest
 import java.io.File
@@ -124,5 +127,28 @@ class ToolsMediaTest {
         model.addMedia("before", MediaImport.Result(emptyList(), PreparedMedia.TOO_LONG))
         assertTrue(client.sent.isEmpty())
         assertEquals("Videos can be up to 3 minutes.", model.toast)
+    }
+
+    @Test fun ownJobsCarryWhatTheCustomerSentWithTheirRequest() {
+        val json = """{"id":7,"request_media":[
+            {"id":3,"media":"video","url":"https://x/3.mp4","thumb_url":"https://x/3.jpg","duration_seconds":12,"request_id":11,"requested_at":"2026-12-08T19:00:00.000000Z"},
+            {"id":2,"media":"image","url":"https://x/2.jpg","thumb_url":"https://x/2t.jpg","request_id":11,"requested_at":"2026-12-08T19:00:00.000000Z"},
+            {"id":1,"url":"https://x/1.jpg","request_id":9,"requested_at":"2026-11-30T19:00:00.000000Z"}
+        ]}"""
+        val office = JsonCoding.json.decodeFromString<ProJob>(json).requestMedia
+        val crew = JsonCoding.json.decodeFromString<OwnJob>(json).requestMedia
+        assertEquals(office, crew)
+        assertEquals(3, office.size)
+        assertTrue(office[0].isVideo)
+        assertEquals(11, office[0].requestId)
+        assertEquals(12, office[0].mediaItem().durationSeconds)
+        assertFalse(office[2].isVideo)
+
+        val latest = ToolsFormat.day(Instant.parse("2026-12-08T19:00:00Z"))
+        assertEquals("2 photos and 1 video the customer sent with their request, the latest on $latest.", RequestMediaLogic.summary(office))
+        assertEquals("1 photo the customer sent with their request.", RequestMediaLogic.summary(listOf(office[2].copy(requestedAt = null))))
+
+        assertTrue(JsonCoding.json.decodeFromString<ProJob>("""{"id":7}""").requestMedia.isEmpty())
+        assertTrue(JsonCoding.json.decodeFromString<OwnJob>("""{"id":7}""").requestMedia.isEmpty())
     }
 }

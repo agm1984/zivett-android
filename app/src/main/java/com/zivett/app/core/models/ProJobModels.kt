@@ -85,6 +85,8 @@ data class ProJob(
     val money: Money? = null,
     val series: Series? = null,
     val invoices: List<DocumentRef> = emptyList(),
+    /// What the customer sent with their requests (newest request first).
+    val requestMedia: List<RequestMedia> = emptyList(),
 ) {
     @Serializable data class Customer(val id: Int? = null, val name: String? = null, val phone: String? = null, val email: String? = null)
     @Serializable data class QuoteRef(val id: Int, val number: String? = null, val totalCents: Int = 0, val subtotalCents: Int = 0, val lineItems: List<ProLine> = emptyList())
@@ -121,6 +123,25 @@ data class ProJob(
 
     val isOpen: Boolean get() = status == OwnJobStatus.SCHEDULED || status == OwnJobStatus.IN_PROGRESS
     val customerFirstName: String get() = customer?.name?.trim()?.split(" ")?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "the customer"
+}
+
+/// One photo or video a customer sent through the request form, riding an
+/// own job as `request_media` (`ProRequests::mediaForCustomer`): the media
+/// shape plus which request and when. Read-only; links expire (6 h).
+@Serializable
+data class RequestMedia(
+    val id: Int,
+    val media: String = com.zivett.app.core.media.MediaItem.IMAGE,
+    val url: String,
+    val thumbUrl: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val durationSeconds: Int? = null,
+    val requestId: Int? = null,
+    val requestedAt: Instant? = null,
+) {
+    val isVideo: Boolean get() = media == com.zivett.app.core.media.MediaItem.VIDEO
+    fun mediaItem() = com.zivett.app.core.media.MediaItem("request-$id", url, thumbUrl, isVideo, durationSeconds, width, height)
 }
 
 @Serializable data class ProJobResponse(val job: ProJob)

@@ -16,6 +16,8 @@ import com.zivett.app.core.media.MediaImport
 import com.zivett.app.core.media.PreparedMedia
 import com.zivett.app.core.models.JobPhoto
 import com.zivett.app.core.models.JobRecordMedia
+import com.zivett.app.core.models.RequestMedia
+import com.zivett.app.features.tools.ToolsFormat
 import com.zivett.app.design.ZBodyStrong
 import com.zivett.app.design.ZButton
 import com.zivett.app.design.ZButtonStyle
@@ -89,5 +91,26 @@ fun RecordMediaCard(
             ZBodyStrong("Other photos and videos")
             PhotoGrid(others, onDelete = onDelete, thumbSize = 80.dp)
         }
+    }
+}
+
+/// "2 photos and 1 video the customer sent with their request, the latest
+/// on Dec 8, 2026." (web `RequestMediaCard.vue`). Items come newest first.
+object RequestMediaLogic {
+    fun summary(items: List<RequestMedia>): String {
+        val videos = items.count { it.isVideo }
+        val latest = items.firstOrNull()?.requestedAt?.let { ", the latest on ${ToolsFormat.day(it)}" }.orEmpty()
+        return "${JobRecordMedia.count(items.size - videos, videos)} the customer sent with their request$latest."
+    }
+}
+
+/// An own job's "From their request": hidden while empty, read-only.
+@Composable
+fun FromTheirRequestCard(items: List<RequestMedia>) {
+    if (items.isEmpty()) return
+    ZCard {
+        ZHeadline("From their request")
+        ZCaption(RequestMediaLogic.summary(items), tone = ZTextTone.SOFT)
+        MediaGrid(items.map { it.mediaItem() }, thumbSize = 80.dp)
     }
 }

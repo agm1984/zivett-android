@@ -131,6 +131,8 @@ data class OwnJob(
     val cancelledAt: Instant? = null,
     /// The statuses a crew member may move it to (never cancelled).
     val next: List<String> = emptyList(),
+    /// What the customer sent with their requests (newest request first).
+    val requestMedia: List<RequestMedia> = emptyList(),
 ) {
     @Serializable data class Customer(val name: String? = null, val phone: String? = null)
     @Serializable data class Category(val id: Int? = null, val name: String? = null, val code: String? = null)
