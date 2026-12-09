@@ -418,7 +418,9 @@ object CompanyEndpoints {
     fun changeOrder(jobId: Int, body: ChangeOrderBody) =
         ApiRequest.post<ChangeOrderResponse, ChangeOrderBody>("api/company/jobs/$jobId/change-orders", body)
     fun report(jobId: Int, kind: String, body: String) = ApiRequest.post<DisputeResponse, Map<String, String>>("api/company/jobs/$jobId/report", mapOf("kind" to kind, "body" to body))
-    fun conversation(jobId: Int) = ApiRequest.get<ConversationResponse>("api/company/jobs/$jobId/conversation")
+    /// `peek` (`?peek=1`) reads the same thread without marking anything
+    /// read: the job page's "From messages", never the thread screen.
+    fun conversation(jobId: Int, peek: Boolean = false) = ApiRequest.get<ConversationResponse>("api/company/jobs/$jobId/conversation", query = if (peek) listOf("peek" to "1") else emptyList())
     fun sendMessage(jobId: Int, body: String, attachments: List<PreparedMedia> = emptyList()) = MessageSend.request("api/company/jobs/$jobId/conversation/messages", body, attachments)
     fun blockUser(jobId: Int, userId: Int) = ApiRequest.post<BlockResponse, Map<String, Int>>("api/company/jobs/$jobId/conversation/block", mapOf("user_id" to userId))
     fun unblockUser(jobId: Int, userId: Int) = ApiRequest.delete<BlockResponse>("api/company/jobs/$jobId/conversation/block/$userId")

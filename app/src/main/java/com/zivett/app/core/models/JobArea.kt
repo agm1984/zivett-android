@@ -25,6 +25,8 @@ class JobArea(
     val uploadPhotos: (Int, List<PreparedMedia>) -> ApiRequest<PhotosResponse>,
     val deletePhoto: (Int) -> ApiRequest<Unit>,
     val conversation: (Int) -> ApiRequest<ConversationResponse>,
+    /// The thread read for its media only (`?peek=1`): marks nothing read.
+    val peekConversation: (Int) -> ApiRequest<ConversationResponse>,
     /// (job id, body, photos/videos) — body may be "" when files ride.
     val sendMessage: (Int, String, List<PreparedMedia>) -> ApiRequest<MessageResponse>,
     /// (job id, user id) — block / unblock someone on the other side of
@@ -67,6 +69,7 @@ class JobArea(
             uploadPhotos = { job, photos -> CustomerEndpoints.uploadPhotos(job, photos) },
             deletePhoto = { CustomerEndpoints.deletePhoto(it) },
             conversation = { CustomerEndpoints.conversation(it) },
+            peekConversation = { CustomerEndpoints.conversation(it, peek = true) },
             sendMessage = { job, body, files -> CustomerEndpoints.sendMessage(job, body, files) },
             blockUser = { job, user -> CustomerEndpoints.blockUser(job, user) },
             unblockUser = { job, user -> CustomerEndpoints.unblockUser(job, user) },
@@ -92,6 +95,7 @@ class JobArea(
             uploadPhotos = { job, photos -> BusinessEndpoints.uploadPhotos(job, photos) },
             deletePhoto = { BusinessEndpoints.deletePhoto(it) },
             conversation = { BusinessEndpoints.conversation(it) },
+            peekConversation = { BusinessEndpoints.conversation(it, peek = true) },
             sendMessage = { job, body, files -> BusinessEndpoints.sendMessage(job, body, files) },
             blockUser = { job, user -> BusinessEndpoints.blockUser(job, user) },
             unblockUser = { job, user -> BusinessEndpoints.unblockUser(job, user) },
@@ -120,6 +124,7 @@ class JobArea(
             uploadPhotos = customer.uploadPhotos,
             deletePhoto = { CompanyEndpoints.deletePhoto(it) },
             conversation = { CompanyEndpoints.conversation(it) },
+            peekConversation = { CompanyEndpoints.conversation(it, peek = true) },
             sendMessage = { job, body, files -> CompanyEndpoints.sendMessage(job, body, files) },
             blockUser = { job, user -> CompanyEndpoints.blockUser(job, user) },
             unblockUser = { job, user -> CompanyEndpoints.unblockUser(job, user) },

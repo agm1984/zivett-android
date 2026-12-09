@@ -4,7 +4,9 @@ import com.zivett.app.core.media.MediaAttachment
 import com.zivett.app.core.media.MediaItem
 import com.zivett.app.core.media.MediaLayout
 import com.zivett.app.core.media.PreparedMedia
+import com.zivett.app.core.models.Conversation
 import com.zivett.app.core.models.ConversationResponse
+import com.zivett.app.core.models.JobArea
 import com.zivett.app.core.models.JobPhoto
 import com.zivett.app.core.models.Message
 import com.zivett.app.core.models.MessageResponse
@@ -17,6 +19,7 @@ import com.zivett.app.core.network.ValidationErrors
 import com.zivett.app.features.customer.book.ServerBookingDraft
 import com.zivett.app.features.customer.messages.ConversationModel
 import com.zivett.app.features.shared.ThreadMedia
+import com.zivett.app.features.shared.ThreadMediaModel
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -152,5 +155,25 @@ class MediaTest {
         assertTrue(items.first().caption!!.startsWith("Shared by you · Dec 8, "))
         assertTrue(items.last().caption!!.startsWith("Shared by Mike R. · "))
         assertEquals("2 photos and 1 video shared in this job's conversation, newest first.", ThreadMedia.summary(items))
+    }
+
+    @Test fun fromMessagesPeeksWhileTheThreadScreenReads() = runTest {
+        val thread = ConversationResponse(Conversation(id = 7, messages = listOf(
+            Message(id = 1, senderId = 2, sender = "Mike R.", attachments = listOf(MediaAttachment(id = 10, url = "a"))),
+        )))
+        for ((area, path) in listOf(
+            JobArea.customer to "api/customer/jobs/5/conversation",
+            JobArea.business to "api/business/requests/5/conversation",
+            JobArea.companyThread to "api/company/jobs/5/conversation",
+        )) {
+            val client = PreviewApiClient(mapOf(path to thread))
+            val media = ThreadMediaModel(5, client, area)
+            media.load()
+            assertEquals(1, media.items.size)
+            assertEquals(listOf("peek" to "1"), client.requests.single().query)
+
+            ConversationModel(5, client, area).load()
+            assertTrue(client.requests.last().query.isEmpty())
+        }
     }
 }

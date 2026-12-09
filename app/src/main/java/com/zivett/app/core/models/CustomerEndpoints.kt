@@ -78,7 +78,9 @@ object CustomerEndpoints {
 
     // Messages
     fun conversations() = ApiRequest.get<ConversationsResponse>("api/customer/conversations")
-    fun conversation(jobId: Int) = ApiRequest.get<ConversationResponse>("api/customer/jobs/$jobId/conversation")
+    /// `peek` (`?peek=1`) reads the same thread without marking anything
+    /// read: the job page's "From messages", never the thread screen.
+    fun conversation(jobId: Int, peek: Boolean = false) = ApiRequest.get<ConversationResponse>("api/customer/jobs/$jobId/conversation", query = if (peek) listOf("peek" to "1") else emptyList())
     fun sendMessage(jobId: Int, body: String, attachments: List<PreparedMedia> = emptyList()) = MessageSend.request("api/customer/jobs/$jobId/conversation/messages", body, attachments)
     fun blockUser(jobId: Int, userId: Int) = ApiRequest.post<BlockResponse, Map<String, Int>>("api/customer/jobs/$jobId/conversation/block", mapOf("user_id" to userId))
     fun unblockUser(jobId: Int, userId: Int) = ApiRequest.delete<BlockResponse>("api/customer/jobs/$jobId/conversation/block/$userId")

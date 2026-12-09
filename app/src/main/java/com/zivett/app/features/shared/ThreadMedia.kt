@@ -46,16 +46,16 @@ object ThreadMedia {
     }
 }
 
-/// Reads the job's thread for its media. The same GET the conversation
-/// screen makes (it marks the other side's messages read, as the web's
-/// job page does). No thread yet, or no access: nothing to show.
+/// Reads the job's thread for its media with `?peek=1`, so opening the
+/// job page never marks the other side's messages read (only the thread
+/// screen does). No thread yet, or no access: nothing to show.
 class ThreadMediaModel(private val jobId: Int, private val client: ApiClient, private val area: JobArea) {
     var items by mutableStateOf<List<MediaItem>>(emptyList())
         private set
 
     suspend fun load() {
         items = try {
-            ThreadMedia.items(client.send(area.conversation(jobId)).conversation.messages)
+            ThreadMedia.items(client.send(area.peekConversation(jobId)).conversation.messages)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
