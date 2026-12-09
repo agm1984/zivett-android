@@ -140,6 +140,9 @@ data class ProRequest(
     val existingCustomer: ExistingCustomer? = null,
     val createdAt: Instant? = null,
     val handledAt: Instant? = null,
+    /// Photos and videos sent with the request (2026-12-08; the media
+    /// shape, expiring links). An older server omits it.
+    val media: List<com.zivett.app.core.media.MediaAttachment> = emptyList(),
 ) {
     @Serializable
     data class Category(val id: Int, val name: String, val code: String? = null, val bgColor: String? = null, val fgColor: String? = null, val icon: String? = null)

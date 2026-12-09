@@ -17,6 +17,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.zivett.app.core.media.mediaItem
+import com.zivett.app.features.shared.MediaGrid
 import androidx.compose.ui.platform.LocalContext
 import com.zivett.app.app.LocalAppEnvironment
 import com.zivett.app.core.Loadable
@@ -161,6 +164,7 @@ private fun RequestCard(request: ProRequest, model: RequestsModel, nav: ToolsNav
             ZFlowRow { for (answer in answers) if (answer.answers.isNotEmpty()) ZChip("${answer.prompt}: ${answer.answers.joinToString(", ")}") }
         }
         request.message?.takeIf { it.isNotBlank() }?.let { ZBody(it) }
+        if (request.media.isNotEmpty()) MediaGrid(request.media.map { it.mediaItem() }, thumbSize = 72.dp)
         request.phone?.let { phone -> ZLabel("Phone"); ToolsContact(phone, phone = true) }
         request.email?.let { email -> ZLabel("Email"); ToolsContact(email, phone = false) }
         request.address?.let { ZLabel("Where"); ZBody(it) }

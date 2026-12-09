@@ -160,7 +160,16 @@ data class ProCustomer(
     )
 
     @Serializable
-    data class RequestItem(val id: Int, val message: String? = null, val trade: String? = null, val timing: String? = null, val address: String? = null, val createdAt: Instant? = null)
+    data class RequestItem(
+        val id: Int,
+        val message: String? = null,
+        val trade: String? = null,
+        val timing: String? = null,
+        val address: String? = null,
+        val createdAt: Instant? = null,
+        /// Photos and videos sent with it (the media shape; 2026-12-08).
+        val media: List<com.zivett.app.core.media.MediaAttachment> = emptyList(),
+    )
 
     @Serializable
     data class Payment(val id: Int, val invoiceId: Int, val invoiceNumber: String? = null, val amountCents: Int = 0, val paidOn: String? = null, val methodLabel: String? = null)
