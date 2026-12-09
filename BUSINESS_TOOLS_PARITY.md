@@ -123,6 +123,11 @@ Each agent VERIFIES a G item first (it may already be done) and marks it.
   and the Invoices / Warranties / Business profile rows by section; a
   member without `dashboard` opens on My day.
 
+- 2026-12-08 (Android): the crew's own job screen now has the same Photos
+  and videos card as the office page (add and remove your own, on the
+  `own-jobs` mount) instead of a read-only grid, matching the web's shared
+  JobRecordCard. "From their request" sits under the record, as on the web.
+
 ## Server asks
 
 (none: every screen works against today's API. Nice to have: the
@@ -164,3 +169,14 @@ needn't fetch quote-context just for it.)
   (signup, booking Review, Notifications), restricted-member tab gating.
   Not run on a device. Whole build: never exercised against a live server
   or on a device; every slice is decode-tested against real-shaped JSON.
+- 2026-12-08 Media Android (branch business-tools-media = chat-media +
+  business-tools-parity, 928e955..0174dbb): Requests rows and a customer's
+  request history show the request's `media` tiles (viewer on tap); own job
+  records (office page and crew OwnJob screen, both mounts) take photos AND
+  videos per Before / After ("Add photos or videos": library, Take photo,
+  Record video) until the job is cancelled, one file per request as `photo`
+  + a video's `poster` / `duration`, and people remove their own; "From
+  their request" shows `request_media` read-only, hidden when empty.
+  Decode- and model-tested (`ToolsMediaTest`). Not run on a device: the
+  Media3 export, camera capture and multipart video upload are untested
+  against a real server.
