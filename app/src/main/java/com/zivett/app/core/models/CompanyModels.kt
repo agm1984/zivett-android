@@ -419,7 +419,7 @@ object CompanyEndpoints {
         ApiRequest.post<ChangeOrderResponse, ChangeOrderBody>("api/company/jobs/$jobId/change-orders", body)
     fun report(jobId: Int, kind: String, body: String) = ApiRequest.post<DisputeResponse, Map<String, String>>("api/company/jobs/$jobId/report", mapOf("kind" to kind, "body" to body))
     fun conversation(jobId: Int) = ApiRequest.get<ConversationResponse>("api/company/jobs/$jobId/conversation")
-    fun sendMessage(jobId: Int, body: String) = ApiRequest.post<MessageResponse, Map<String, String>>("api/company/jobs/$jobId/conversation/messages", mapOf("body" to body))
+    fun sendMessage(jobId: Int, body: String, attachments: List<PreparedMedia> = emptyList()) = MessageSend.request("api/company/jobs/$jobId/conversation/messages", body, attachments)
     fun blockUser(jobId: Int, userId: Int) = ApiRequest.post<BlockResponse, Map<String, Int>>("api/company/jobs/$jobId/conversation/block", mapOf("user_id" to userId))
     fun unblockUser(jobId: Int, userId: Int) = ApiRequest.delete<BlockResponse>("api/company/jobs/$jobId/conversation/block/$userId")
     /// `after` (a point id) returns only the newer points.

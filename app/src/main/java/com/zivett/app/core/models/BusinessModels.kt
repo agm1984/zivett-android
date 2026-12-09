@@ -197,7 +197,7 @@ object BusinessEndpoints {
     /// row carrying its `property` name.
     fun conversations() = ApiRequest.get<ConversationsResponse>("api/business/conversations")
     fun conversation(jobId: Int) = ApiRequest.get<ConversationResponse>("api/business/requests/$jobId/conversation")
-    fun sendMessage(jobId: Int, body: String) = ApiRequest.post<MessageResponse, Map<String, String>>("api/business/requests/$jobId/conversation/messages", mapOf("body" to body))
+    fun sendMessage(jobId: Int, body: String, attachments: List<PreparedMedia> = emptyList()) = MessageSend.request("api/business/requests/$jobId/conversation/messages", body, attachments)
     fun blockUser(jobId: Int, userId: Int) = ApiRequest.post<BlockResponse, Map<String, Int>>("api/business/requests/$jobId/conversation/block", mapOf("user_id" to userId))
     fun unblockUser(jobId: Int, userId: Int) = ApiRequest.delete<BlockResponse>("api/business/requests/$jobId/conversation/block/$userId")
     /// `after` (a point id) returns only the newer points.

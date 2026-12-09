@@ -79,7 +79,7 @@ object CustomerEndpoints {
     // Messages
     fun conversations() = ApiRequest.get<ConversationsResponse>("api/customer/conversations")
     fun conversation(jobId: Int) = ApiRequest.get<ConversationResponse>("api/customer/jobs/$jobId/conversation")
-    fun sendMessage(jobId: Int, body: String) = ApiRequest.post<MessageResponse, Map<String, String>>("api/customer/jobs/$jobId/conversation/messages", mapOf("body" to body))
+    fun sendMessage(jobId: Int, body: String, attachments: List<PreparedMedia> = emptyList()) = MessageSend.request("api/customer/jobs/$jobId/conversation/messages", body, attachments)
     fun blockUser(jobId: Int, userId: Int) = ApiRequest.post<BlockResponse, Map<String, Int>>("api/customer/jobs/$jobId/conversation/block", mapOf("user_id" to userId))
     fun unblockUser(jobId: Int, userId: Int) = ApiRequest.delete<BlockResponse>("api/customer/jobs/$jobId/conversation/block/$userId")
 
