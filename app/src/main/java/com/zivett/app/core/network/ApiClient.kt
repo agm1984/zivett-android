@@ -75,7 +75,14 @@ class HttpApiClient(
             // validation failure can come back as a redirect.
             .header("X-Requested-With", "XMLHttpRequest")
 
-        val body = request.body?.toRequestBody(request.contentType.toMediaType())
+        val streamed = request.form?.let { form ->
+            object : okhttp3.RequestBody() {
+                override fun contentType() = form.contentType.toMediaType()
+                override fun contentLength() = form.contentLength()
+                override fun writeTo(sink: okio.BufferedSink) = form.writeTo(sink.outputStream())
+            }
+        }
+        val body = streamed ?: request.body?.toRequestBody(request.contentType.toMediaType())
             // OkHttp refuses body-less POST/PUT/PATCH/DELETE; an empty
             // JSON body keeps the server's parsers happy.
             ?: if (request.method != ApiRequest.Method.GET) ByteArray(0).toRequestBody("application/json".toMediaType()) else null

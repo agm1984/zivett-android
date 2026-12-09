@@ -8,10 +8,13 @@ class PreviewApiClient(responses: Map<String, Any> = emptyMap()) : ApiClient {
     val responses: MutableMap<String, Any> = responses.toMutableMap()
     val errors: MutableMap<String, ApiError> = mutableMapOf()
     val sent: MutableList<String> = mutableListOf()
+    /// The requests themselves, for tests that read a body or form.
+    val requests: MutableList<ApiRequest<*>> = mutableListOf()
 
     @Suppress("UNCHECKED_CAST")
     override suspend fun <T> send(request: ApiRequest<T>): T {
         sent.add("${request.method.name} ${request.path}")
+        requests.add(request)
 
         errors[request.path]?.let { throw it }
 
