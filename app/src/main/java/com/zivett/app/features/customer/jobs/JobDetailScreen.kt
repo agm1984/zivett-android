@@ -74,6 +74,7 @@ import com.zivett.app.features.shared.JobTrackingMap
 import com.zivett.app.features.shared.LiveJobEffect
 import com.zivett.app.features.shared.LocalNav
 import com.zivett.app.features.shared.PhotoGrid
+import com.zivett.app.features.shared.FromMessagesSection
 import com.zivett.app.features.shared.MediaPickerState
 import com.zivett.app.features.shared.rememberMediaPicker
 import com.zivett.app.features.shared.SupportCaseCards
@@ -179,6 +180,10 @@ private fun JobDetailContent(job: Job, model: JobDetailModel, area: JobArea, onS
             JobPresentation.Phase.SETTLING -> { InvoiceCard(job, model, area, onSheet); ReviewCard(job, onSheet); StatusCard(job, area); ProCard(job, area, onSheet); ChangeOrders(job, model); EvidenceCard(job); DetailsCard(job, model, picker) }
             JobPresentation.Phase.RECORD -> { StatusCard(job, area); InvoiceCard(job, model, area, onSheet); ReviewCard(job, onSheet); EvidenceCard(job); ProCard(job, area, onSheet); DetailsCard(job, model, picker) }
         }
+
+        // Every photo and video shared in the thread (the thread exists
+        // once a pro is assigned). Re-read when the job changes.
+        FromMessagesSection(job.id, LocalAppEnvironment.current.client, area, enabled = job.company != null, refreshKey = job.status)
 
         ManageRow(job, area, onSheet)
     }

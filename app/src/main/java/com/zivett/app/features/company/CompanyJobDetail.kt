@@ -114,6 +114,7 @@ import com.zivett.app.features.shared.JobTrackingMap
 import com.zivett.app.features.shared.LiveJobEffect
 import com.zivett.app.features.shared.LocalNav
 import com.zivett.app.features.shared.PhotoGrid
+import com.zivett.app.features.shared.FromMessagesSection
 import com.zivett.app.features.shared.MediaPickerState
 import com.zivett.app.features.shared.rememberMediaPicker
 import com.zivett.app.features.shared.SupportCaseCards
@@ -543,6 +544,9 @@ fun CompanyJobDetailScreen(jobId: Int, openStart: Boolean = false, advanceOnOpen
                             if (issuePhotos.isNotEmpty()) { ZMono("Photos from the booker"); PhotoGrid(issuePhotos) }
                             job.accessNotes?.takeIf { it.isNotEmpty() }?.let { ZMono("Access notes"); ZBody(it, tone = ZTextTone.SOFT) }
                         }
+
+                        // Every photo and video shared in the thread.
+                        FromMessagesSection(job.id, environment.client, JobArea.companyThread, enabled = true, refreshKey = job.status)
 
                         // Work evidence
                         ZCard {
