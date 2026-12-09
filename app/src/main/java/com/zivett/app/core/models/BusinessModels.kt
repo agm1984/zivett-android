@@ -6,6 +6,7 @@ import com.zivett.app.core.network.ApiRequest
 import com.zivett.app.core.network.ApiRequest.Method
 import com.zivett.app.core.network.JsonCoding
 import com.zivett.app.core.network.LaravelInstantSerializer
+import com.zivett.app.core.media.PreparedMedia
 import com.zivett.app.core.network.MultipartForm
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
@@ -201,9 +202,9 @@ object BusinessEndpoints {
     fun unblockUser(jobId: Int, userId: Int) = ApiRequest.delete<BlockResponse>("api/business/requests/$jobId/conversation/block/$userId")
     /// `after` (a point id) returns only the newer points.
     fun location(jobId: Int, after: Int? = null) = ApiRequest.get<JobLocation>("api/business/requests/$jobId/location", query = listOfNotNull(after?.let { "after" to it.toString() }))
-    fun uploadPhotos(jobId: Int, photos: List<ByteArray>): ApiRequest<PhotosResponse> {
+    fun uploadPhotos(jobId: Int, photos: List<PreparedMedia>): ApiRequest<PhotosResponse> {
         val form = MultipartForm()
-        photos.forEachIndexed { i, data -> form.addFile("photos[]", "photo-$i.jpg", "image/jpeg", data) }
+        PreparedMedia.append(form, "photos", photos)
         return ApiRequest.multipart("api/business/requests/$jobId/photos", form)
     }
     fun deletePhoto(id: Int) = ApiRequest.empty(Method.DELETE, "api/business/photos/$id")

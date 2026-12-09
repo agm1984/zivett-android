@@ -1,8 +1,5 @@
 package com.zivett.app.features.customer.jobs
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +34,6 @@ import com.zivett.app.app.ConversationRoute
 import com.zivett.app.app.InvoiceDetailRoute
 import com.zivett.app.app.LocalAppEnvironment
 import com.zivett.app.core.Money
-import com.zivett.app.core.media.PhotoImport
 import com.zivett.app.core.models.Job
 import com.zivett.app.core.models.JobArea
 import com.zivett.app.core.models.JobStatus
@@ -78,6 +74,8 @@ import com.zivett.app.features.shared.JobTrackingMap
 import com.zivett.app.features.shared.LiveJobEffect
 import com.zivett.app.features.shared.LocalNav
 import com.zivett.app.features.shared.PhotoGrid
+import com.zivett.app.features.shared.MediaPickerState
+import com.zivett.app.features.shared.rememberMediaPicker
 import com.zivett.app.features.shared.SupportCaseCards
 import com.zivett.app.features.shared.TimelineStepper
 import com.zivett.app.features.shared.VerificationBadges
@@ -118,9 +116,8 @@ fun JobDetailScreen(jobId: Int, area: JobArea, promptReview: Boolean = false, on
     }
     LiveJobEffect(jobId) { model.refresh() }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { uris ->
-        if (uris.isNotEmpty()) scope.launch { model.upload(PhotoImport.jpegData(context, uris)) }
-    }
+    // Photos AND videos (exported to H.264 MP4 before upload).
+    val picker = rememberMediaPicker(8) { picked -> model.upload(picked.items, picked.notice) }
 
     // Rate, then pay: the pay sheet opens on the rating step. A low
     // rating can switch to Report a problem once the pay sheet is gone.
@@ -137,7 +134,7 @@ fun JobDetailScreen(jobId: Int, area: JobArea, promptReview: Boolean = false, on
         ZToastBox(model.toast, { model.toast = null }) {
             ZScreen(onRefresh = { model.load() }) {
                 ZLoadable(model.state, retry = { scope.launch { model.load() } }) { job ->
-                    JobDetailContent(job, model, area, onSheet = { sheet = it }, onAddPhotos = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+                    JobDetailContent(job, model, area, onSheet = { sheet = it }, picker = picker)
                 }
                 Spacer(Modifier.padding(ZSpacing.xl))
             }
@@ -158,7 +155,7 @@ fun JobDetailScreen(jobId: Int, area: JobArea, promptReview: Boolean = false, on
 }
 
 @Composable
-private fun JobDetailContent(job: Job, model: JobDetailModel, area: JobArea, onSheet: (JobSheet) -> Unit, onAddPhotos: () -> Unit) {
+private fun JobDetailContent(job: Job, model: JobDetailModel, area: JobArea, onSheet: (JobSheet) -> Unit, picker: MediaPickerState) {
     val phase = JobPresentation.phase(job)
     Column(verticalArrangement = Arrangement.spacedBy(ZSpacing.md)) {
         JobHeader(job, area)
@@ -177,10 +174,10 @@ private fun JobDetailContent(job: Job, model: JobDetailModel, area: JobArea, onS
         // Ordering mirrors `mainOrder` on the web: what matters most
         // for this phase leads.
         when (phase) {
-            JobPresentation.Phase.DECIDING -> { QuotesCard(job, area, onSheet); PriceCard(job); StatusCard(job, area); ProCard(job, area, onSheet); DetailsCard(job, model, onAddPhotos) }
-            JobPresentation.Phase.WORKING -> { StatusCard(job, area); ProCard(job, area, onSheet); PropertyCard(job, area); ChangeOrders(job, model); PriceCard(job); DetailsCard(job, model, onAddPhotos) }
-            JobPresentation.Phase.SETTLING -> { InvoiceCard(job, model, area, onSheet); ReviewCard(job, onSheet); StatusCard(job, area); ProCard(job, area, onSheet); ChangeOrders(job, model); EvidenceCard(job); DetailsCard(job, model, onAddPhotos) }
-            JobPresentation.Phase.RECORD -> { StatusCard(job, area); InvoiceCard(job, model, area, onSheet); ReviewCard(job, onSheet); EvidenceCard(job); ProCard(job, area, onSheet); DetailsCard(job, model, onAddPhotos) }
+            JobPresentation.Phase.DECIDING -> { QuotesCard(job, area, onSheet); PriceCard(job); StatusCard(job, area); ProCard(job, area, onSheet); DetailsCard(job, model, picker) }
+            JobPresentation.Phase.WORKING -> { StatusCard(job, area); ProCard(job, area, onSheet); PropertyCard(job, area); ChangeOrders(job, model); PriceCard(job); DetailsCard(job, model, picker) }
+            JobPresentation.Phase.SETTLING -> { InvoiceCard(job, model, area, onSheet); ReviewCard(job, onSheet); StatusCard(job, area); ProCard(job, area, onSheet); ChangeOrders(job, model); EvidenceCard(job); DetailsCard(job, model, picker) }
+            JobPresentation.Phase.RECORD -> { StatusCard(job, area); InvoiceCard(job, model, area, onSheet); ReviewCard(job, onSheet); EvidenceCard(job); ProCard(job, area, onSheet); DetailsCard(job, model, picker) }
         }
 
         ManageRow(job, area, onSheet)
@@ -334,7 +331,7 @@ private fun ProCard(job: Job, area: JobArea, onSheet: (JobSheet) -> Unit) {
 }
 
 @Composable
-private fun DetailsCard(job: Job, model: JobDetailModel, onAddPhotos: () -> Unit) {
+private fun DetailsCard(job: Job, model: JobDetailModel, picker: MediaPickerState) {
     val scope = rememberCoroutineScope()
     val issuePhotos = (job.photos ?: emptyList()).filter { it.kind == "issue" }
     val canAdd = job.status != JobStatus.CANCELLED && job.closedAt == null && issuePhotos.size < 8
@@ -343,12 +340,15 @@ private fun DetailsCard(job: Job, model: JobDetailModel, onAddPhotos: () -> Unit
         job.intakeAnswers?.takeIf { it.isNotEmpty() }?.let { IntakeChips(it) }
         job.issue?.let { ZBody(it) }
         ZMono("Photos", modifier = Modifier.padding(top = 4.dp))
-        if (issuePhotos.isEmpty()) ZCaption("This job has no photos yet. Pros quote faster (and more accurately) when they can see the problem.")
+        if (issuePhotos.isEmpty()) ZCaption("This ${model.area.noun} has no photos yet. Pros quote faster (and more accurately) when they can see the problem.")
         PhotoGrid(issuePhotos, onDelete = { photo -> scope.launch { model.deletePhoto(photo) } })
         if (canAdd) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, tint = ZTheme.colors.link)
-                ZTextAction(if (model.busy) "Uploading…" else "Add photos", enabled = !model.busy, onClick = onAddPhotos)
+                ZTextAction(
+                    when { picker.preparing -> "Preparing video…"; model.busy -> "Uploading…"; else -> "Add photos or videos" },
+                    enabled = !model.busy && !picker.preparing, onClick = picker.pickLibrary,
+                )
             }
         }
         job.accessNotes?.takeIf { it.isNotEmpty() }?.let {
@@ -365,7 +365,7 @@ private fun EvidenceCard(job: Job) {
     if (before.isEmpty() && after.isEmpty()) return
     ZCard {
         ZHeadline("Work evidence")
-        ZCaption("Before/after photos from your pro, part of this job's permanent record.")
+        ZCaption("Before/after photos and videos from your pro, part of this job's permanent record.")
         if (before.isNotEmpty()) { ZMono("Before"); PhotoGrid(before) }
         if (after.isNotEmpty()) { ZMono("After"); PhotoGrid(after) }
     }

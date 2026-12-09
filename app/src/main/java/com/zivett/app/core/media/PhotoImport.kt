@@ -17,7 +17,7 @@ object PhotoImport {
         uris.mapNotNull { uri -> runCatching { encode(context, uri, maxDimension) }.getOrNull() }
     }
 
-    private fun encode(context: Context, uri: Uri, maxDimension: Int): ByteArray? {
+    internal fun encode(context: Context, uri: Uri, maxDimension: Int): ByteArray? {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null

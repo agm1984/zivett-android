@@ -18,6 +18,8 @@ import com.zivett.app.core.models.Property
 import com.zivett.app.core.models.PropertyBody
 import com.zivett.app.core.network.ApiClient
 import com.zivett.app.core.network.ApiError
+import com.zivett.app.core.media.MediaImport
+import com.zivett.app.core.media.PreparedMedia
 import com.zivett.app.core.network.userMessage
 import com.zivett.app.core.reloaded
 import kotlinx.coroutines.CoroutineScope
@@ -186,17 +188,25 @@ class BookingWizardModel(
 
     val draftPhotos: List<ServerBookingDraft.Photo> get() = serverDraft?.photos ?: emptyList()
 
-    suspend fun importPhotos(data: List<ByteArray>) {
+    /// Photos and videos (`MediaImport`); `notice` is the import's
+    /// refusal ("Videos can be up to 3 minutes.") for anything it dropped.
+    suspend fun importPhotos(data: List<PreparedMedia>, notice: String? = null) {
+        photoNotice = notice
         val room = BookingWizardEngine.maxPhotos - draftPhotos.size
-        if (data.isEmpty() || room <= 0) return
+        if (data.isEmpty() || room <= 0) { MediaImport.discard(data); return }
         draftUploading = true
         try {
             val response = client.send(BookingDraftEndpoints.uploadPhotos(form.area, data.take(room)))
             response.draft?.let { serverDraft = it }
             form = form.copy(photoCount = draftPhotos.size)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: ApiError) {
+            photoNotice = e.firstUnder("photos") ?: "Could not upload those. Please try again."
         } catch (_: Exception) {
-            photoNotice = "Could not upload those photos. Please try again."
+            photoNotice = "Could not upload those. Please try again."
         } finally {
+            MediaImport.discard(data)
             draftUploading = false
         }
     }

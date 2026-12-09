@@ -1,9 +1,11 @@
 package com.zivett.app.features.customer.book
 
+import com.zivett.app.core.media.MediaItem
 import com.zivett.app.core.network.ApiRequest
 import com.zivett.app.core.network.ApiRequest.Method
 import com.zivett.app.core.network.JsonCoding
 import com.zivett.app.core.network.LaravelInstantSerializer
+import com.zivett.app.core.media.PreparedMedia
 import com.zivett.app.core.network.MultipartForm
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -42,7 +44,17 @@ data class ServerBookingDraft(
     val photos: List<Photo> = emptyList(),
 ) {
     @Serializable
-    data class Photo(val id: Int, val url: String? = null, val thumbUrl: String? = null)
+    data class Photo(
+        val id: Int,
+        val url: String? = null,
+        val thumbUrl: String? = null,
+        /// "image" | "video" (2026-12-08); missing reads as a photo.
+        val media: String = MediaItem.IMAGE,
+        val durationSeconds: Int? = null,
+    ) {
+        val isVideo: Boolean get() = media == MediaItem.VIDEO
+        fun mediaItem() = MediaItem("draft-$id", url ?: thumbUrl.orEmpty(), thumbUrl, isVideo, durationSeconds)
+    }
 
     /// A draft created by a photo upload before any state save carries
     /// `payload: []` (an empty PHP array) — tolerate any non-snapshot
@@ -173,9 +185,10 @@ object BookingDraftEndpoints {
 
     fun discard(area: BookingWizardEngine.Area) = ApiRequest.empty(Method.DELETE, "${prefix(area)}/booking-draft")
 
-    fun uploadPhotos(area: BookingWizardEngine.Area, photos: List<ByteArray>): ApiRequest<BookingDraftResponse> {
+    /// Photos and videos: `photos[i]` + each video's `posters[i]` / `durations[i]`.
+    fun uploadPhotos(area: BookingWizardEngine.Area, photos: List<PreparedMedia>): ApiRequest<BookingDraftResponse> {
         val form = MultipartForm()
-        photos.forEachIndexed { i, data -> form.addFile("photos[]", "photo-$i.jpg", "image/jpeg", data) }
+        PreparedMedia.append(form, "photos", photos)
         return ApiRequest.multipart("${prefix(area)}/booking-draft/photos", form)
     }
 

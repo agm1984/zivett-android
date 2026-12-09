@@ -1,5 +1,6 @@
 package com.zivett.app.core.models
 
+import com.zivett.app.core.media.PreparedMedia
 import com.zivett.app.core.network.ApiRequest
 
 /// The booker job screens are shared between the customer and business
@@ -21,7 +22,7 @@ class JobArea(
     val updateReview: (Int, Int, String?) -> ApiRequest<ReviewResponse>,
     val warrantyClaim: (Int, String) -> ApiRequest<DisputeResponse>,
     val report: (Int, String, String) -> ApiRequest<DisputeResponse>,
-    val uploadPhotos: (Int, List<ByteArray>) -> ApiRequest<PhotosResponse>,
+    val uploadPhotos: (Int, List<PreparedMedia>) -> ApiRequest<PhotosResponse>,
     val deletePhoto: (Int) -> ApiRequest<Unit>,
     val conversation: (Int) -> ApiRequest<ConversationResponse>,
     val sendMessage: (Int, String) -> ApiRequest<MessageResponse>,

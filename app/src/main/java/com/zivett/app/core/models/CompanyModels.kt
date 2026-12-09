@@ -8,6 +8,7 @@ import com.zivett.app.core.network.ApiRequest.Method
 import com.zivett.app.core.network.JsonCoding
 import com.zivett.app.core.network.LaravelInstantSerializer
 import com.zivett.app.core.network.PhpRatesSerializer
+import com.zivett.app.core.media.PreparedMedia
 import com.zivett.app.core.network.MultipartForm
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
@@ -424,10 +425,10 @@ object CompanyEndpoints {
     /// `after` (a point id) returns only the newer points.
     fun location(jobId: Int, after: Int? = null) = ApiRequest.get<JobLocation>("api/company/jobs/$jobId/location", query = listOfNotNull(after?.let { "after" to it.toString() }))
     /// `kind` is `before` or `after` (evidence photos).
-    fun uploadPhotos(jobId: Int, kind: String, photos: List<ByteArray>): ApiRequest<PhotosResponse> {
+    fun uploadPhotos(jobId: Int, kind: String, photos: List<PreparedMedia>): ApiRequest<PhotosResponse> {
         val form = MultipartForm()
         form.addField("kind", kind)
-        photos.forEachIndexed { i, data -> form.addFile("photos[]", "photo-$i.jpg", "image/jpeg", data) }
+        PreparedMedia.append(form, "photos", photos)
         return ApiRequest.multipart("api/company/jobs/$jobId/photos", form)
     }
     fun deletePhoto(id: Int) = ApiRequest.empty(Method.DELETE, "api/company/photos/$id")

@@ -5,6 +5,7 @@ package com.zivett.app.core.models
 import com.zivett.app.core.network.ApiRequest
 import com.zivett.app.core.network.ApiRequest.Method
 import com.zivett.app.core.network.LaravelInstantSerializer
+import com.zivett.app.core.media.PreparedMedia
 import com.zivett.app.core.network.MultipartForm
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
@@ -44,10 +45,10 @@ object CustomerEndpoints {
     fun warrantyClaim(jobId: Int, body: String) = ApiRequest.post<DisputeResponse, Map<String, String>>("api/customer/jobs/$jobId/claim", mapOf("body" to body))
     fun report(jobId: Int, kind: String, body: String) = ApiRequest.post<DisputeResponse, Map<String, String>>("api/customer/jobs/$jobId/report", mapOf("kind" to kind, "body" to body))
     fun deletePhoto(id: Int) = ApiRequest.empty(Method.DELETE, "api/customer/photos/$id")
-    /// `photos[]` multipart — JPEG data from the picker.
-    fun uploadPhotos(jobId: Int, photos: List<ByteArray>): ApiRequest<PhotosResponse> {
+    /// Photos and videos: `photos[i]` + each video's `posters[i]` / `durations[i]`.
+    fun uploadPhotos(jobId: Int, photos: List<PreparedMedia>): ApiRequest<PhotosResponse> {
         val form = MultipartForm()
-        photos.forEachIndexed { i, data -> form.addFile("photos[]", "photo-$i.jpg", "image/jpeg", data) }
+        PreparedMedia.append(form, "photos", photos)
         return ApiRequest.multipart("api/customer/jobs/$jobId/photos", form)
     }
 

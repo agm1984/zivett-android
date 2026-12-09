@@ -8,7 +8,6 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +51,6 @@ import com.zivett.app.app.ProfileRoute
 import com.zivett.app.app.TeamRoute
 import com.zivett.app.core.Loadable
 import com.zivett.app.core.Money
-import com.zivett.app.core.media.PhotoImport
 import com.zivett.app.core.models.AssignmentResult
 import com.zivett.app.core.models.AssignmentRoster
 import com.zivett.app.core.models.ChangeOrderBody
@@ -116,6 +114,8 @@ import com.zivett.app.features.shared.JobTrackingMap
 import com.zivett.app.features.shared.LiveJobEffect
 import com.zivett.app.features.shared.LocalNav
 import com.zivett.app.features.shared.PhotoGrid
+import com.zivett.app.features.shared.MediaPickerState
+import com.zivett.app.features.shared.rememberMediaPicker
 import com.zivett.app.features.shared.SupportCaseCards
 import com.zivett.app.features.shared.TimelineStepper
 import kotlinx.coroutines.CoroutineScope
@@ -197,13 +197,19 @@ class CompanyJobDetailModel(val jobId: Int, private val client: ApiClient) {
         } catch (e: Exception) { toast = e.userMessage } finally { busy = false }
     }
 
-    suspend fun uploadEvidence(kind: String, photos: List<ByteArray>) {
+    /// Before/after photos AND videos (`MediaImport`); `notice` is the
+    /// import's refusal for anything it couldn't take.
+    suspend fun uploadEvidence(kind: String, photos: List<com.zivett.app.core.media.PreparedMedia>, notice: String? = null) {
+        notice?.let { toast = it }
         if (photos.isEmpty()) return
         busy = true
         try {
             val added = client.send(CompanyEndpoints.uploadPhotos(jobId, kind, photos)).photos
             job?.let { state = Loadable.Loaded(it.copy(photos = (it.photos ?: emptyList()) + added)) }
-        } catch (e: ApiError) { toast = e.first("photos") ?: e.userMessage } catch (e: Exception) { toast = e.userMessage } finally { busy = false }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: ApiError) { toast = e.firstUnder("photos") ?: e.userMessage } catch (e: Exception) { toast = e.userMessage } finally {
+            com.zivett.app.core.media.MediaImport.discard(photos)
+            busy = false
+        }
     }
 
     suspend fun deletePhoto(photo: JobPhoto) {
@@ -390,8 +396,9 @@ fun CompanyJobDetailScreen(jobId: Int, openStart: Boolean = false, advanceOnOpen
         if (job.status == JobStatus.ACCEPTED && CompanyPresentation.jobAction(job, user) is CompanyPresentation.JobAction.Advance) advance()
     }
 
-    val beforePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { uris -> if (uris.isNotEmpty()) scope.launch { model.uploadEvidence("before", PhotoImport.jpegData(context, uris)) } }
-    val afterPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { uris -> if (uris.isNotEmpty()) scope.launch { model.uploadEvidence("after", PhotoImport.jpegData(context, uris)) } }
+    // Photos AND videos (exported to H.264 MP4 before upload).
+    val beforePicker = rememberMediaPicker(8) { picked -> model.uploadEvidence("before", picked.items, picked.notice) }
+    val afterPicker = rememberMediaPicker(8) { picked -> model.uploadEvidence("after", picked.items, picked.notice) }
 
     Column {
         ZTopBar(model.job?.code ?: "Job", onBack = onBack)
@@ -540,9 +547,9 @@ fun CompanyJobDetailScreen(jobId: Int, openStart: Boolean = false, advanceOnOpen
                         // Work evidence
                         ZCard {
                             ZHeadline("Work evidence")
-                            ZCaption("Before/after photos protect you in disputes and build your passport record.")
-                            EvidenceSection("Before", "before", job, model) { beforePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                            EvidenceSection("After", "after", job, model) { afterPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                            ZCaption("Before/after photos and videos protect you in disputes and build your passport record.")
+                            EvidenceSection("Before", "before", job, model, beforePicker)
+                            EvidenceSection("After", "after", job, model, afterPicker)
                         }
 
                         // Money
@@ -613,7 +620,7 @@ fun CompanyJobDetailScreen(jobId: Int, openStart: Boolean = false, advanceOnOpen
 }
 
 @Composable
-private fun EvidenceSection(title: String, kind: String, job: Job, model: CompanyJobDetailModel, pick: () -> Unit) {
+private fun EvidenceSection(title: String, kind: String, job: Job, model: CompanyJobDetailModel, picker: MediaPickerState) {
     val scope = rememberCoroutineScope()
     val photos = (job.photos ?: emptyList()).filter { it.kind == kind }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -622,7 +629,10 @@ private fun EvidenceSection(title: String, kind: String, job: Job, model: Compan
         if (job.status != JobStatus.CANCELLED && photos.size < 8) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, tint = ZTheme.colors.link)
-                ZTextAction("Add ${title.lowercase()} photos", enabled = !model.busy, onClick = pick)
+                ZTextAction(
+                    when { picker.preparing -> "Preparing video…"; model.busy -> "Uploading…"; else -> "Add ${title.lowercase()} photos or videos" },
+                    enabled = !model.busy && !picker.preparing, onClick = picker.pickLibrary,
+                )
             }
         }
     }

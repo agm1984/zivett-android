@@ -1,8 +1,5 @@
 package com.zivett.app.features.customer.book
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,7 +24,6 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,22 +37,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.zivett.app.app.Areas
 import com.zivett.app.app.JobDetailRoute
 import com.zivett.app.app.LocalAppEnvironment
 import com.zivett.app.core.AddressLookup
 import com.zivett.app.core.Money
-import com.zivett.app.core.media.PhotoImport
 import com.zivett.app.core.models.BookingOptions
 import com.zivett.app.core.models.Job
+import com.zivett.app.design.MediaTile
+import com.zivett.app.design.MediaViewer
+import com.zivett.app.features.shared.MediaPickerState
+import com.zivett.app.features.shared.rememberMediaPicker
 import com.zivett.app.design.ZReadableWidth
 import com.zivett.app.design.ZActionBand
 import com.zivett.app.design.ZBadge
@@ -170,9 +166,8 @@ private fun WizardBody(model: BookingWizardModel, options: BookingOptions) {
     // Autosave on every form/step change (debounced in the model).
     LaunchedEffect(model.form, model.stepIndex) { model.noteChanged() }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(BookingWizardEngine.maxPhotos)) { uris ->
-        if (uris.isNotEmpty()) scope.launch { model.importPhotos(PhotoImport.jpegData(context, uris)) }
-    }
+    // Photos AND videos (exported to H.264 MP4 before upload).
+    val picker = rememberMediaPicker(BookingWizardEngine.maxPhotos) { picked -> model.importPhotos(picked.items, picked.notice) }
 
     /// Single-choice taps advance after a beat, like the web's 260ms timer.
     fun autoAdvance() { scope.launch { delay(260); model.next() } }
@@ -205,7 +200,7 @@ private fun WizardBody(model: BookingWizardModel, options: BookingOptions) {
                     StepHeading("Tell us a bit more")
                     ZTextArea("What's the problem?", model.form.issue, { model.form = model.form.copy(issue = it) }, placeholder = "e.g. Water pooling under the kitchen sink, cabinet is getting wet", error = model.fieldErrors["issue"])
                 }
-                BookingWizardEngine.Step.Photos -> PhotosStep(model) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                BookingWizardEngine.Step.Photos -> PhotosStep(model, picker)
                 BookingWizardEngine.Step.Where -> if (model.area == BookingWizardEngine.Area.BUSINESS) PropertyStep(model, ::autoAdvance) { addingProperty = true } else WhereStep(model, options)
                 BookingWizardEngine.Step.Details -> {
                     StepHeading("Unit, tenant & access", "Optional. Helps the pro find the right door.")
@@ -297,29 +292,37 @@ private fun QuestionStep(model: BookingWizardModel, q: BookingOptions.Question, 
 }
 
 @Composable
-private fun PhotosStep(model: BookingWizardModel, pick: () -> Unit) {
+private fun PhotosStep(model: BookingWizardModel, picker: MediaPickerState) {
     val colors = ZTheme.colors
-    if (model.area == BookingWizardEngine.Area.BUSINESS) StepHeading("Add photos if you have them", "Pros quote faster when they can see the problem. Booking remotely? Continue without them. You can add photos from the request page once you have them.")
-    else StepHeading("Add photos of the issue", "At least ${BookingWizardEngine.minPhotos}. Pros quote faster and more accurately when they can see the problem. JPEG, PNG or WebP.")
+    if (model.area == BookingWizardEngine.Area.BUSINESS) StepHeading("Add photos if you have them", "Pros quote faster when they can see the problem. Booking remotely? Continue without them. You can add photos or videos from the request page once you have them.")
+    else StepHeading("Add photos of the issue", "At least ${BookingWizardEngine.minPhotos}. Pros quote faster and more accurately when they can see the problem. Videos count too.")
     model.photoNotice?.let { ZBanner(it, tone = ZTone.DANGER, onClick = { model.photoNotice = null }) }
     // Photos live on the server draft — uploaded when picked, so an interruption never costs a re-upload.
     val scope = rememberCoroutineScope()
+    var viewing by remember { mutableStateOf<Int?>(null) }
     com.zivett.app.design.ZFlowRow(spacing = 6.dp) {
-        for (photo in model.draftPhotos) {
-            Box(Modifier.size(90.dp).clip(RoundedCornerShape(8.dp)).background(colors.surfaceAlt)) {
-                AsyncImage(model = photo.thumbUrl ?: photo.url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                IconButton(onClick = { scope.launch { model.removePhoto(photo) } }, modifier = Modifier.align(Alignment.TopEnd).size(28.dp)) { Icon(Icons.Filled.Cancel, contentDescription = "Remove", tint = Color.White) }
-            }
+        model.draftPhotos.forEachIndexed { index, photo ->
+            MediaTile(
+                photo.mediaItem(), size = 90.dp, onClick = { viewing = index },
+                onRemove = { scope.launch { model.removePhoto(photo) } }, removeLabel = if (photo.isVideo) "Remove video" else "Remove photo",
+            )
         }
     }
-    if (model.draftUploading) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ZSpinner() }
+    viewing?.let { start -> MediaViewer(model.draftPhotos.map { it.mediaItem() }, start) { viewing = null } }
+    if (model.draftUploading || picker.preparing) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            ZSpinner(size = 18.dp)
+            ZCaption(if (picker.preparing) "Preparing video…" else "Uploading…")
+        }
+    }
     if (model.draftPhotos.size < BookingWizardEngine.maxPhotos) {
+        val busy = model.draftUploading || picker.preparing
         Row(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(ZRadius.card)).background(colors.surfaceAlt).border(1.5.dp, colors.borderStrong, RoundedCornerShape(ZRadius.card)).clickable(onClick = pick).padding(vertical = 28.dp),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(ZRadius.card)).background(colors.surfaceAlt).border(1.5.dp, colors.borderStrong, RoundedCornerShape(ZRadius.card)).clickable(enabled = !busy, onClick = picker.pickLibrary).padding(vertical = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, tint = colors.link)
-            ZBodyStrong("Tap to add photos", color = colors.link)
+            ZBodyStrong("Tap to add photos or videos", color = colors.link)
         }
     }
     ZCaption(if (model.area == BookingWizardEngine.Area.BUSINESS) "Optional · ${model.draftPhotos.size}/${BookingWizardEngine.maxPhotos} added" else "${model.draftPhotos.size} of ${BookingWizardEngine.maxPhotos} added")
