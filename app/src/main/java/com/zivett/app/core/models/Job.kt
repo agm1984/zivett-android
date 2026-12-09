@@ -2,6 +2,12 @@
 
 package com.zivett.app.core.models
 
+import com.zivett.app.core.media.MediaAttachment
+import com.zivett.app.core.media.MediaItem
+import com.zivett.app.core.media.PreparedMedia
+import com.zivett.app.core.network.ApiRequest
+import com.zivett.app.core.network.MultipartForm
+import com.zivett.app.core.chat.EmojiCatalog
 import com.zivett.app.core.network.LaravelInstantSerializer
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -164,7 +170,15 @@ data class JobPhoto(
     val thumbUrl: String? = null,
     val mine: Boolean = false,
     val createdAt: Instant? = null,
-)
+    /// "image" | "video" (2026-12-08); missing reads as a photo. A
+    /// video's `thumb_url` is its poster, null when none was sent.
+    val media: String = MediaItem.IMAGE,
+    val durationSeconds: Int? = null,
+) {
+    val isVideo: Boolean get() = media == MediaItem.VIDEO
+    fun mediaItem(caption: String? = null) =
+        MediaItem("photo-$id", url, thumbUrl, isVideo, durationSeconds, caption = caption)
+}
 
 /// `ChangeOrderResource`.
 @Serializable

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,11 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,16 +27,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import com.zivett.app.core.models.IntakeAnswer
 import com.zivett.app.core.models.Invoice
 import com.zivett.app.core.models.JobCategory
 import com.zivett.app.core.models.JobPhoto
+import com.zivett.app.core.media.MediaItem
+import com.zivett.app.design.MediaTile
+import com.zivett.app.design.MediaViewer
 import com.zivett.app.core.models.JobStatus
 import com.zivett.app.core.Money
 import com.zivett.app.design.ZBadge
@@ -146,36 +141,36 @@ fun IntakeChips(answers: List<IntakeAnswer>) {
     }
 }
 
-/// Thumbnail grid with a full-screen viewer and optional per-photo delete.
+/// Thumbnail grid (photos AND videos) opening the shared `MediaViewer`
+/// on the tapped item, with optional per-item delete.
 @Composable
 fun PhotoGrid(photos: List<JobPhoto>, onDelete: ((JobPhoto) -> Unit)? = null, canDelete: (JobPhoto) -> Boolean = { it.mine }, thumbSize: Dp = 90.dp) {
     if (photos.isEmpty()) return
-    var viewing by remember { mutableStateOf<JobPhoto?>(null) }
-    val colors = ZTheme.colors
+    var viewing by remember { mutableStateOf<Int?>(null) }
 
     ZFlowRow(spacing = 6.dp) {
-        for (photo in photos) {
-            Box(modifier = Modifier.size(thumbSize).clip(RoundedCornerShape(8.dp)).background(colors.surfaceSunken).clickable { viewing = photo }) {
-                AsyncImage(model = photo.thumbUrl ?: photo.url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                if (onDelete != null && canDelete(photo)) {
-                    IconButton(onClick = { onDelete(photo) }, modifier = Modifier.align(Alignment.TopEnd).size(28.dp)) {
-                        Icon(Icons.Filled.Cancel, contentDescription = "Remove photo", tint = Color.White.copy(alpha = 0.9f))
-                    }
-                }
-            }
+        photos.forEachIndexed { index, photo ->
+            MediaTile(
+                photo.mediaItem(), size = thumbSize, onClick = { viewing = index },
+                onRemove = if (onDelete != null && canDelete(photo)) ({ onDelete(photo) }) else null,
+                removeLabel = if (photo.isVideo) "Remove video" else "Remove photo",
+            )
         }
     }
 
-    viewing?.let { photo ->
-        Dialog(onDismissRequest = { viewing = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
-                AsyncImage(model = photo.url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                IconButton(onClick = { viewing = null }, modifier = Modifier.align(Alignment.TopEnd).padding(ZSpacing.md)) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
-                }
-            }
-        }
+    viewing?.let { start -> MediaViewer(photos.map { it.mediaItem() }, start) { viewing = null } }
+}
+
+/// Square tiles for any media set (the job page's "From messages"),
+/// opening the viewer on the tapped one.
+@Composable
+fun MediaGrid(items: List<MediaItem>, thumbSize: Dp = 90.dp) {
+    if (items.isEmpty()) return
+    var viewing by remember { mutableStateOf<Int?>(null) }
+    ZFlowRow(spacing = 6.dp) {
+        items.forEachIndexed { index, item -> MediaTile(item, size = thumbSize, onClick = { viewing = index }) }
     }
+    viewing?.let { start -> MediaViewer(items, start) { viewing = null } }
 }
 
 /// Line items → service subtotal → booker fee → taxes → credits → total.
