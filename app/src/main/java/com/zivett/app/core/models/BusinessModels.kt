@@ -6,6 +6,7 @@ import com.zivett.app.core.network.ApiRequest
 import com.zivett.app.core.network.ApiRequest.Method
 import com.zivett.app.core.network.JsonCoding
 import com.zivett.app.core.network.LaravelInstantSerializer
+import com.zivett.app.core.media.PreparedMedia
 import com.zivett.app.core.network.MultipartForm
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
@@ -195,15 +196,17 @@ object BusinessEndpoints {
     /// (teammates share it; a teammate's message is never unread), each
     /// row carrying its `property` name.
     fun conversations() = ApiRequest.get<ConversationsResponse>("api/business/conversations")
-    fun conversation(jobId: Int) = ApiRequest.get<ConversationResponse>("api/business/requests/$jobId/conversation")
-    fun sendMessage(jobId: Int, body: String) = ApiRequest.post<MessageResponse, Map<String, String>>("api/business/requests/$jobId/conversation/messages", mapOf("body" to body))
+    /// `peek` (`?peek=1`) reads the same thread without marking anything
+    /// read: the job page's "From messages", never the thread screen.
+    fun conversation(jobId: Int, peek: Boolean = false) = ApiRequest.get<ConversationResponse>("api/business/requests/$jobId/conversation", query = if (peek) listOf("peek" to "1") else emptyList())
+    fun sendMessage(jobId: Int, body: String, attachments: List<PreparedMedia> = emptyList()) = MessageSend.request("api/business/requests/$jobId/conversation/messages", body, attachments)
     fun blockUser(jobId: Int, userId: Int) = ApiRequest.post<BlockResponse, Map<String, Int>>("api/business/requests/$jobId/conversation/block", mapOf("user_id" to userId))
     fun unblockUser(jobId: Int, userId: Int) = ApiRequest.delete<BlockResponse>("api/business/requests/$jobId/conversation/block/$userId")
     /// `after` (a point id) returns only the newer points.
     fun location(jobId: Int, after: Int? = null) = ApiRequest.get<JobLocation>("api/business/requests/$jobId/location", query = listOfNotNull(after?.let { "after" to it.toString() }))
-    fun uploadPhotos(jobId: Int, photos: List<ByteArray>): ApiRequest<PhotosResponse> {
+    fun uploadPhotos(jobId: Int, photos: List<PreparedMedia>): ApiRequest<PhotosResponse> {
         val form = MultipartForm()
-        photos.forEachIndexed { i, data -> form.addFile("photos[]", "photo-$i.jpg", "image/jpeg", data) }
+        PreparedMedia.append(form, "photos", photos)
         return ApiRequest.multipart("api/business/requests/$jobId/photos", form)
     }
     fun deletePhoto(id: Int) = ApiRequest.empty(Method.DELETE, "api/business/photos/$id")

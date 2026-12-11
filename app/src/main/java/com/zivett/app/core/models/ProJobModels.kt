@@ -85,6 +85,8 @@ data class ProJob(
     val money: Money? = null,
     val series: Series? = null,
     val invoices: List<DocumentRef> = emptyList(),
+    /// What the customer sent with their requests (newest request first).
+    val requestMedia: List<RequestMedia> = emptyList(),
 ) {
     @Serializable data class Customer(val id: Int? = null, val name: String? = null, val phone: String? = null, val email: String? = null)
     @Serializable data class QuoteRef(val id: Int, val number: String? = null, val totalCents: Int = 0, val subtotalCents: Int = 0, val lineItems: List<ProLine> = emptyList())
@@ -121,6 +123,25 @@ data class ProJob(
 
     val isOpen: Boolean get() = status == OwnJobStatus.SCHEDULED || status == OwnJobStatus.IN_PROGRESS
     val customerFirstName: String get() = customer?.name?.trim()?.split(" ")?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "the customer"
+}
+
+/// One photo or video a customer sent through the request form, riding an
+/// own job as `request_media` (`ProRequests::mediaForCustomer`): the media
+/// shape plus which request and when. Read-only; links expire (6 h).
+@Serializable
+data class RequestMedia(
+    val id: Int,
+    val media: String = com.zivett.app.core.media.MediaItem.IMAGE,
+    val url: String,
+    val thumbUrl: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val durationSeconds: Int? = null,
+    val requestId: Int? = null,
+    val requestedAt: Instant? = null,
+) {
+    val isVideo: Boolean get() = media == com.zivett.app.core.media.MediaItem.VIDEO
+    fun mediaItem() = com.zivett.app.core.media.MediaItem("request-$id", url, thumbUrl, isVideo, durationSeconds, width, height)
 }
 
 @Serializable data class ProJobResponse(val job: ProJob)
@@ -182,13 +203,9 @@ object ProJobEndpoints {
     fun update(id: Int, body: ProJobBody) = ApiRequest.json<ProJobResponse, ProJobBody>(ApiRequest.Method.PATCH, "$BASE/$id", body, coder = com.zivett.app.core.network.JsonCoding.explicitNulls)
     fun status(id: Int, status: String, reason: String? = null) = ApiRequest.post<ProJobResponse, ProJobStatusBody>("$BASE/$id/status", ProJobStatusBody(status, reason))
     fun record(id: Int, notes: String?) = ApiRequest.json<ProJobResponse, WorkNotesBody>(ApiRequest.Method.PATCH, "$BASE/$id/record", WorkNotesBody(notes), coder = com.zivett.app.core.network.JsonCoding.explicitNulls)
-    /// `kind`: before | after | other. One photo per call.
-    fun addPhoto(id: Int, kind: String, jpeg: ByteArray): ApiRequest<ProJobResponse> {
-        val form = com.zivett.app.core.network.MultipartForm()
-        form.addField("kind", kind)
-        form.addFile("photo", "photo.jpg", "image/jpeg", jpeg)
-        return ApiRequest.multipart("$BASE/$id/photos", form)
-    }
+    /// `kind`: before | after | other. One photo or video per call.
+    fun addMedia(id: Int, kind: String, item: com.zivett.app.core.media.PreparedMedia) =
+        ApiRequest.multipart<ProJobResponse>("$BASE/$id/photos", JobRecordMedia.form(kind, item))
     fun deletePhoto(id: Int, photoId: Int) = ApiRequest.delete<ProJobResponse>("$BASE/$id/photos/$photoId")
     fun addTime(id: Int, body: TimeBody) = ApiRequest.post<ProJobResponse, TimeBody>("$BASE/$id/time", body)
     fun deleteTime(id: Int, entryId: Int) = ApiRequest.delete<ProJobResponse>("$BASE/$id/time/$entryId")
@@ -200,6 +217,44 @@ object ProJobEndpoints {
     fun setCrew(id: Int, userIds: List<Int>) = ApiRequest.post<SetCrewResponse, OwnCrewBody>("$BASE/$id/crew", OwnCrewBody(userIds, if (userIds.isEmpty()) true else null))
     fun stopSeries(id: Int) = ApiRequest.post<SeriesStopped>("$BASE/$id/series/stop")
     fun seriesCrew(id: Int) = ApiRequest.post<SeriesCrewApplied>("$BASE/$id/series/crew")
+}
+
+/// The own job record's photo-or-video upload (`JobRecordController::
+/// storePhoto`, both the office and the crew mounts): ONE file in `photo`,
+/// plus a video's `poster` (JPEG still) and `duration` (whole seconds).
+object JobRecordMedia {
+    const val BEFORE = "before"
+    const val AFTER = "after"
+
+    fun form(kind: String, item: com.zivett.app.core.media.PreparedMedia): com.zivett.app.core.network.MultipartForm {
+        val form = com.zivett.app.core.network.MultipartForm()
+        form.addField("kind", kind)
+        when (item) {
+            is com.zivett.app.core.media.PreparedMedia.Photo -> form.addFile("photo", "photo.jpg", "image/jpeg", item.jpeg)
+            is com.zivett.app.core.media.PreparedMedia.Video -> {
+                form.addFile("photo", "video.mp4", "video/mp4", item.file)
+                item.poster?.let { form.addFile("poster", "poster.jpg", "image/jpeg", it) }
+                item.durationSeconds?.let { form.addField("duration", it.toString()) }
+            }
+        }
+        return form
+    }
+
+    /// "2 photos and 1 video" (web RequestMediaCard's summary).
+    fun count(photos: Int, videos: Int): String = listOfNotNull(
+        photos.takeIf { it > 0 }?.let { "$it ${if (it == 1) "photo" else "photos"}" },
+        videos.takeIf { it > 0 }?.let { "$it ${if (it == 1) "video" else "videos"}" },
+    ).joinToString(" and ")
+
+    /// The toast once every picked file is on the record.
+    fun added(items: List<com.zivett.app.core.media.PreparedMedia>): String = when {
+        items.size == 1 -> if (items[0].isVideo) "Video added." else "Photo added."
+        else -> "${count(items.count { !it.isVideo }, items.count { it.isVideo })} added."
+    }
+
+    /// The record takes photos and videos until the job is cancelled
+    /// (during the work too, not only after it).
+    fun open(status: String): Boolean = status != OwnJobStatus.CANCELLED
 }
 
 object ProJobFormat {

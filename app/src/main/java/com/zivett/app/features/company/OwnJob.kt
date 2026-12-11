@@ -50,7 +50,11 @@ import com.zivett.app.design.ZTopBar
 import com.zivett.app.design.ZType
 import com.zivett.app.features.customer.jobs.JobPresentation
 import com.zivett.app.features.shared.LocalNavBadges
-import com.zivett.app.features.shared.PhotoGrid
+import com.zivett.app.core.media.MediaImport
+import com.zivett.app.core.models.JobRecordMedia
+import com.zivett.app.features.shared.FromTheirRequestCard
+import com.zivett.app.features.shared.RecordMediaCard
+import com.zivett.app.features.shared.RecordMediaUpload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -101,6 +105,9 @@ class OwnJobModel(val jobId: Int, private val client: ApiClient) {
     var busy by mutableStateOf(false)
         private set
     var toast by mutableStateOf<String?>(null)
+    /// The record kind (before | after) being uploaded to, if any.
+    var uploading by mutableStateOf<String?>(null)
+        private set
 
     val job: OwnJob? get() = state.value
 
@@ -109,20 +116,38 @@ class OwnJobModel(val jobId: Int, private val client: ApiClient) {
     /// A live refetch, skipped mid-action (the response wins).
     suspend fun refresh() { if (!busy) load() }
 
-    private suspend fun act(success: String?, operation: suspend () -> OwnJob) {
-        if (busy) return
+    private suspend fun act(success: String?, operation: suspend () -> OwnJob): Boolean {
+        if (busy) return false
         busy = true
-        try {
+        return try {
             state = Loadable.Loaded(operation())
             success?.let { toast = it }
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             toast = e.userMessage
+            false
         } finally {
             busy = false
         }
     }
+
+    /// Photos and videos onto the job record (the crew mount), one file
+    /// per request; open until the job is cancelled.
+    suspend fun addMedia(kind: String, result: MediaImport.Result) {
+        uploading = kind
+        try {
+            RecordMediaUpload.run(result.items, result.notice, { toast = it }) { item ->
+                act(null) { client.send(MyDayEndpoints.addOwnJobMedia(jobId, kind, item)).job }
+            }
+        } finally {
+            uploading = null
+        }
+    }
+
+    /// Your own uploads (an org admin can remove any).
+    suspend fun deletePhoto(id: Int, video: Boolean) = act(if (video) "Video removed." else "Photo removed.") { client.send(MyDayEndpoints.deleteOwnJobPhoto(jobId, id)).job }
 
     /// Starting runs your job timer; finishing stops every one on the job.
     suspend fun setStatus(status: String) = act(if (status == OwnJobStatus.COMPLETED) "Job finished. Your time is on the job" else "Job started. The job timer is running") {
@@ -246,12 +271,12 @@ fun OwnJobScreen(jobId: Int, onBack: () -> Unit) {
                             }
                         }
 
-                        if (job.photos.isNotEmpty()) {
-                            ZCard {
-                                ZHeadline("Photos")
-                                PhotoGrid(job.photos, canDelete = { false })
-                            }
-                        }
+                        RecordMediaCard(
+                            job.photos, open = JobRecordMedia.open(job.status), uploading = model.uploading,
+                            onAdd = { kind, result -> model.addMedia(kind, result) },
+                            onDelete = { photo -> scope.launch { model.deletePhoto(photo.id, photo.isVideo) } },
+                        )
+                        FromTheirRequestCard(job.requestMedia)
                         Spacer(Modifier.padding(ZSpacing.lg))
                     }
                 }

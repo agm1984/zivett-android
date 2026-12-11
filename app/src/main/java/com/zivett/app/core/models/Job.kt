@@ -2,6 +2,12 @@
 
 package com.zivett.app.core.models
 
+import com.zivett.app.core.media.MediaAttachment
+import com.zivett.app.core.media.MediaItem
+import com.zivett.app.core.media.PreparedMedia
+import com.zivett.app.core.network.ApiRequest
+import com.zivett.app.core.network.MultipartForm
+import com.zivett.app.core.chat.EmojiCatalog
 import com.zivett.app.core.network.LaravelInstantSerializer
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -166,7 +172,15 @@ data class JobPhoto(
     val thumbUrl: String? = null,
     val mine: Boolean = false,
     val createdAt: Instant? = null,
-)
+    /// "image" | "video" (2026-12-08); missing reads as a photo. A
+    /// video's `thumb_url` is its poster, null when none was sent.
+    val media: String = MediaItem.IMAGE,
+    val durationSeconds: Int? = null,
+) {
+    val isVideo: Boolean get() = media == MediaItem.VIDEO
+    fun mediaItem(caption: String? = null) =
+        MediaItem("photo-$id", url, thumbUrl, isVideo, durationSeconds, caption = caption)
+}
 
 /// `ChangeOrderResource`.
 @Serializable
@@ -515,7 +529,8 @@ data class Message(
     val id: Int,
     val senderId: Int,
     val sender: String,
-    val body: String,
+    /// "" on a media-only message.
+    val body: String = "",
     val mine: Boolean = false,
     val read: Boolean = false,
     val createdAt: Instant? = null,
@@ -523,7 +538,12 @@ data class Message(
     /// "Homeowner", "Coastline PM · Property manager", "ZiVETT support".
     /// Absent on older servers.
     val senderLabel: String? = null,
+    /// Photos and videos (2026-12-08), `[]` for none. Expiring URLs.
+    val attachments: List<MediaAttachment> = emptyList(),
 ) {
+    /// 1 to 3 emoji and no files: drawn large without a bubble.
+    val isJumboEmoji: Boolean get() = attachments.isEmpty() && EmojiCatalog.isJumbo(body)
+
     companion object {
         /// The line above the first bubble of each run from someone else
         /// ("Mike R. · Harbour Plumbing · Tech"); null inside a run and on
@@ -724,6 +744,21 @@ data class BookingOptions(
 @Serializable data class AddressesResponse(val addresses: List<CustomerAddress> = emptyList())
 @Serializable data class AddressResponse(val address: CustomerAddress)
 @Serializable data class MessageResponse(val message: Message)
+
+/// `POST {thread}/messages`: JSON for words alone (what older servers
+/// read), multipart once photos or videos ride (`attachments[i]` +
+/// `posters[i]` / `durations[i]`; `body` may then be empty).
+object MessageSend {
+    const val MAX_FILES = 6
+
+    fun request(path: String, body: String, attachments: List<PreparedMedia>): ApiRequest<MessageResponse> {
+        if (attachments.isEmpty()) return ApiRequest.post<MessageResponse, Map<String, String>>(path, mapOf("body" to body))
+        val form = MultipartForm()
+        if (body.isNotEmpty()) form.addField("body", body)
+        PreparedMedia.append(form, "attachments", attachments)
+        return ApiRequest.multipart(path, form)
+    }
+}
 @Serializable data class BlockResponse(val participants: List<ConversationParticipant> = emptyList())
 
 @Suppress("unused")

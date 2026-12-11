@@ -107,6 +107,12 @@ data class ZColors(
         val fixedGold = Color(0xFFD4AF37)
         val fixedGoldBright = Color(0xFFE8C65A)
 
+        /// The media viewer's near-black ground and the poster-less video
+        /// tile's charcoal: fixed, the viewer is dark in either theme.
+        val mediaScrim = Color(0xF50A0B0D)
+        val mediaTile = Color(0xFF151B23)
+        val mediaPill = Color(0x99000000)
+
         /// For API-provided colors (category `bg_color`/`fg_color`).
         fun parse(hex: String?): Color? {
             var cleaned = hex?.trim() ?: return null

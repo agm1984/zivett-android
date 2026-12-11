@@ -1,5 +1,6 @@
 package com.zivett.app.core.models
 
+import com.zivett.app.core.media.PreparedMedia
 import com.zivett.app.core.network.ApiRequest
 
 /// The booker job screens are shared between the customer and business
@@ -21,10 +22,13 @@ class JobArea(
     val updateReview: (Int, Int, String?) -> ApiRequest<ReviewResponse>,
     val warrantyClaim: (Int, String) -> ApiRequest<DisputeResponse>,
     val report: (Int, String, String) -> ApiRequest<DisputeResponse>,
-    val uploadPhotos: (Int, List<ByteArray>) -> ApiRequest<PhotosResponse>,
+    val uploadPhotos: (Int, List<PreparedMedia>) -> ApiRequest<PhotosResponse>,
     val deletePhoto: (Int) -> ApiRequest<Unit>,
     val conversation: (Int) -> ApiRequest<ConversationResponse>,
-    val sendMessage: (Int, String) -> ApiRequest<MessageResponse>,
+    /// The thread read for its media only (`?peek=1`): marks nothing read.
+    val peekConversation: (Int) -> ApiRequest<ConversationResponse>,
+    /// (job id, body, photos/videos) — body may be "" when files ride.
+    val sendMessage: (Int, String, List<PreparedMedia>) -> ApiRequest<MessageResponse>,
     /// (job id, user id) — block / unblock someone on the other side of
     /// the thread. The store-policy control, next to `report`.
     val blockUser: (Int, Int) -> ApiRequest<BlockResponse>,
@@ -65,7 +69,8 @@ class JobArea(
             uploadPhotos = { job, photos -> CustomerEndpoints.uploadPhotos(job, photos) },
             deletePhoto = { CustomerEndpoints.deletePhoto(it) },
             conversation = { CustomerEndpoints.conversation(it) },
-            sendMessage = { job, body -> CustomerEndpoints.sendMessage(job, body) },
+            peekConversation = { CustomerEndpoints.conversation(it, peek = true) },
+            sendMessage = { job, body, files -> CustomerEndpoints.sendMessage(job, body, files) },
             blockUser = { job, user -> CustomerEndpoints.blockUser(job, user) },
             unblockUser = { job, user -> CustomerEndpoints.unblockUser(job, user) },
             location = { id, after -> CustomerEndpoints.location(id, after) },
@@ -90,7 +95,8 @@ class JobArea(
             uploadPhotos = { job, photos -> BusinessEndpoints.uploadPhotos(job, photos) },
             deletePhoto = { BusinessEndpoints.deletePhoto(it) },
             conversation = { BusinessEndpoints.conversation(it) },
-            sendMessage = { job, body -> BusinessEndpoints.sendMessage(job, body) },
+            peekConversation = { BusinessEndpoints.conversation(it, peek = true) },
+            sendMessage = { job, body, files -> BusinessEndpoints.sendMessage(job, body, files) },
             blockUser = { job, user -> BusinessEndpoints.blockUser(job, user) },
             unblockUser = { job, user -> BusinessEndpoints.unblockUser(job, user) },
             location = { id, after -> BusinessEndpoints.location(id, after) },
@@ -118,7 +124,8 @@ class JobArea(
             uploadPhotos = customer.uploadPhotos,
             deletePhoto = { CompanyEndpoints.deletePhoto(it) },
             conversation = { CompanyEndpoints.conversation(it) },
-            sendMessage = { job, body -> CompanyEndpoints.sendMessage(job, body) },
+            peekConversation = { CompanyEndpoints.conversation(it, peek = true) },
+            sendMessage = { job, body, files -> CompanyEndpoints.sendMessage(job, body, files) },
             blockUser = { job, user -> CompanyEndpoints.blockUser(job, user) },
             unblockUser = { job, user -> CompanyEndpoints.unblockUser(job, user) },
             location = { id, after -> CompanyEndpoints.location(id, after) },

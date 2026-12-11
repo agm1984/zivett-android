@@ -21,6 +21,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.zivett.app.core.media.mediaItem
+import com.zivett.app.features.shared.MediaGrid
 import androidx.compose.ui.graphics.Color
 import com.zivett.app.app.LocalAppEnvironment
 import com.zivett.app.core.Loadable
@@ -325,6 +328,7 @@ private fun HistoryCards(person: ProCustomer, nav: ToolsNav) {
                 ZDivider()
                 ZCaption(listOfNotNull(ToolsFormat.day(item.createdAt), item.trade, item.timing).joinToString(" · "))
                 item.message?.let { ZBody(it) }
+                if (item.media.isNotEmpty()) MediaGrid(item.media.map { it.mediaItem() }, thumbSize = 72.dp)
             }
         }
     }

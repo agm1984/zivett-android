@@ -1,8 +1,5 @@
 package com.zivett.app.features.tools
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,7 +30,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.zivett.app.app.LocalAppEnvironment
 import com.zivett.app.core.Loadable
 import com.zivett.app.core.Money
-import com.zivett.app.core.media.PhotoImport
+import com.zivett.app.core.media.MediaImport
+import com.zivett.app.core.models.JobRecordMedia
 import com.zivett.app.core.models.CostBody
 import com.zivett.app.core.models.JobChangeBody
 import com.zivett.app.core.models.OwnJobStatus
@@ -89,7 +87,9 @@ import com.zivett.app.features.company.MyDayLogic
 import com.zivett.app.features.company.OwnJobLogic
 import com.zivett.app.features.company.QuoteLineLogic
 import com.zivett.app.features.shared.LocalNavBadges
-import com.zivett.app.features.shared.PhotoGrid
+import com.zivett.app.features.shared.FromTheirRequestCard
+import com.zivett.app.features.shared.RecordMediaCard
+import com.zivett.app.features.shared.RecordMediaUpload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -229,8 +229,11 @@ class ProJobModel(val jobId: Int, private val client: ApiClient) {
     }) { client.send(ProJobEndpoints.status(jobId, status, reason)).job }
 
     suspend fun saveNotes(notes: String) = act("notes", "Saved.") { client.send(ProJobEndpoints.record(jobId, notes.trim().ifBlank { null })).job }
-    suspend fun addPhoto(kind: String, jpeg: ByteArray) = act("photo", "Photo added.") { client.send(ProJobEndpoints.addPhoto(jobId, kind, jpeg)).job }
-    suspend fun deletePhoto(id: Int) = act("photo", "Photo removed.") { client.send(ProJobEndpoints.deletePhoto(jobId, id)).job }
+    /// One request per file; the toast says what went on (or the picker's notice).
+    suspend fun addMedia(kind: String, result: MediaImport.Result) = RecordMediaUpload.run(result.items, result.notice, { toast = it }) { item ->
+        act("photo-$kind", null) { client.send(ProJobEndpoints.addMedia(jobId, kind, item)).job }
+    }
+    suspend fun deletePhoto(id: Int, video: Boolean = false) = act("photo", if (video) "Video removed." else "Photo removed.") { client.send(ProJobEndpoints.deletePhoto(jobId, id)).job }
     suspend fun addTime(body: TimeBody) = act("time", "Time added.") { client.send(ProJobEndpoints.addTime(jobId, body)).job }
     suspend fun deleteTime(id: Int) = act("time", "Time removed.") { client.send(ProJobEndpoints.deleteTime(jobId, id)).job }
     suspend fun addCost(body: CostBody) = act("cost", "Cost added.") { client.send(ProJobEndpoints.addCost(jobId, body)).job }
@@ -269,10 +272,6 @@ fun ProJobScreen(jobId: Int, nav: ToolsNav) {
     var addingCost by remember { mutableStateOf(false) }
     var addingChange by remember { mutableStateOf(false) }
     var stopping by remember { mutableStateOf(false) }
-    var photoKind by remember { mutableStateOf("before") }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { PhotoImport.jpegData(context, listOf(uri)).firstOrNull()?.let { model.addPhoto(photoKind, it) } }
-    }
     val job = model.job
 
     Column {
@@ -348,7 +347,8 @@ fun ProJobScreen(jobId: Int, nav: ToolsNav) {
                             }
                         }
 
-                        RecordCard(j, model, onAddTime = { addingTime = true }, onPhoto = { kind -> photoKind = kind; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+                        RecordCard(j, model, onAddTime = { addingTime = true })
+                        FromTheirRequestCard(j.requestMedia)
 
                         j.money?.let { money ->
                             ZCard {
@@ -445,7 +445,7 @@ private fun PriceCard(job: ProJob, nav: ToolsNav, onAddChange: () -> Unit, model
 }
 
 @Composable
-private fun RecordCard(job: ProJob, model: ProJobModel, onAddTime: () -> Unit, onPhoto: (String) -> Unit) {
+private fun RecordCard(job: ProJob, model: ProJobModel, onAddTime: () -> Unit) {
     val scope = rememberCoroutineScope()
     var notes by remember(job.workNotes) { mutableStateOf(job.workNotes.orEmpty()) }
     ZCard {
@@ -453,17 +453,12 @@ private fun RecordCard(job: ProJob, model: ProJobModel, onAddTime: () -> Unit, o
         ZTextArea("", notes, { notes = it.take(5000) }, placeholder = "What you did, parts used, anything for next time", minLines = 3)
         if (notes != job.workNotes.orEmpty()) ZButton("Save", style = ZButtonStyle.OUTLINE, loading = model.busy == "notes") { scope.launch { model.saveNotes(notes) } }
     }
-    ZCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ZHeadline("Photos", Modifier.weight(1f))
-            ZTextAction("Before") { onPhoto("before") }
-            Spacer(Modifier.padding(horizontal = 6.dp))
-            ZTextAction("After") { onPhoto("after") }
-        }
-        if (job.photos.isEmpty()) ZCaption("No photos yet. Add before and after photos for your records.")
-        else PhotoGrid(job.photos, onDelete = { photo -> scope.launch { model.deletePhoto(photo.id) } })
-        if (model.busy == "photo") ZCaption("Uploading…")
-    }
+    RecordMediaCard(
+        job.photos, open = JobRecordMedia.open(job.status),
+        uploading = model.busy?.takeIf { it.startsWith("photo-") }?.removePrefix("photo-"),
+        onAdd = { kind, result -> model.addMedia(kind, result) },
+        onDelete = { photo -> scope.launch { model.deletePhoto(photo.id, photo.isVideo) } },
+    )
     ZCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ZHeadline("Time", Modifier.weight(1f))

@@ -87,6 +87,15 @@ sealed class ApiError : RuntimeException() {
     /// lets a form show inline errors with a one-liner.
     fun first(field: String): String? = (this as? Validation)?.errors?.first(field)
 
+    /// The field's own message, else the first of its per-file ones
+    /// (`photos.2`, `attachments.0`, `posters.1`): an upload's refusal.
+    fun firstUnder(field: String): String? {
+        val errors = (this as? Validation)?.errors?.errors ?: return null
+        return errors[field]?.firstOrNull()
+            ?: errors.entries.firstOrNull { it.key.startsWith("$field.") }?.value?.firstOrNull()
+            ?: errors.entries.firstOrNull { it.key == "posters" || it.key.startsWith("posters.") || it.key.startsWith("durations") }?.value?.firstOrNull()
+    }
+
     companion object {
         const val UNCONFIRMED_PAYMENT = "We couldn't confirm that payment. If it went through it will show here shortly. Otherwise it's safe to try again."
     }

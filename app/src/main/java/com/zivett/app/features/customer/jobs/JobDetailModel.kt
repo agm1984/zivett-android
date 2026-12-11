@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zivett.app.core.Loadable
+import com.zivett.app.core.media.MediaImport
+import com.zivett.app.core.media.PreparedMedia
 import com.zivett.app.core.models.AcceptQuoteBody
 import com.zivett.app.core.models.AvailabilityWindow
 import com.zivett.app.core.models.ChangeOrder
@@ -315,18 +317,23 @@ class JobDetailModel(
         return null
     }
 
-    suspend fun upload(photos: List<ByteArray>) {
-        if (photos.isEmpty()) return
+    /// Photos and videos from the picker (`MediaImport`); `notice` is the
+    /// import's refusal ("Videos can be up to 3 minutes.") for the rest.
+    suspend fun upload(photos: List<PreparedMedia>, notice: String? = null) {
+        if (photos.isEmpty()) { notice?.let { toast = it }; return }
         busy = true
         try {
             val added = client.send(area.uploadPhotos(jobId, photos)).photos
             job?.let { state = Loadable.Loaded(it.copy(photos = (it.photos ?: emptyList()) + added)) }
-            toast = "Photos added. Pros can now see the problem"
+            toast = notice ?: "Added. Pros can now see the problem"
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: ApiError) {
-            toast = error.first("photos") ?: error.first("photos.0") ?: error.userMessage
+            toast = error.firstUnder("photos") ?: error.userMessage
         } catch (error: Exception) {
             toast = error.userMessage
         } finally {
+            MediaImport.discard(photos)
             busy = false
         }
     }

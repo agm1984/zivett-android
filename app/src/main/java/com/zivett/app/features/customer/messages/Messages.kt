@@ -1,6 +1,31 @@
 package com.zivett.app.features.customer.messages
 
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.sp
+import com.zivett.app.core.media.MediaItem
+import com.zivett.app.core.media.MediaLayout
+import com.zivett.app.core.media.mediaItem
+import com.zivett.app.design.MediaTile
+import com.zivett.app.design.MediaViewer
+import com.zivett.app.design.ZSpinner
+import com.zivett.app.features.shared.MediaSourceMenu
+import com.zivett.app.features.shared.ThreadMedia
+import com.zivett.app.features.shared.rememberMediaPicker
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +84,9 @@ import com.zivett.app.core.models.ConversationSummary
 import com.zivett.app.core.models.CustomerEndpoints
 import com.zivett.app.core.models.JobArea
 import com.zivett.app.core.models.Message
+import com.zivett.app.core.models.MessageSend
+import com.zivett.app.core.media.MediaImport
+import com.zivett.app.core.media.PreparedMedia
 import com.zivett.app.core.models.initialsOf
 import com.zivett.app.core.network.ApiClient
 import com.zivett.app.core.network.ApiError
@@ -85,6 +113,7 @@ import com.zivett.app.features.company.Dates
 import com.zivett.app.features.customer.jobs.JobDetailModel
 import com.zivett.app.features.customer.jobs.ReportProblemSheet
 import com.zivett.app.features.shared.LocalNav
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -221,19 +250,46 @@ class ConversationModel(val jobId: Int, private val client: ApiClient, val area:
         }
     }
 
-    val canSend: Boolean get() = !sending && draft.isNotBlank()
+    /// Photos and videos waiting in the strip above the field (exported
+    /// already, so Send only uploads). Six per message.
+    var pending by mutableStateOf<List<PreparedMedia>>(emptyList())
+        private set
+
+    /// Picked files join the strip up to the cap; the import's refusal
+    /// ("Videos can be up to 3 minutes.") or the cap shows as the error.
+    fun attach(picked: List<PreparedMedia>, notice: String? = null) {
+        val room = MessageSend.MAX_FILES - pending.size
+        pending = pending + picked.take(room.coerceAtLeast(0))
+        MediaImport.discard(picked.drop(room.coerceAtLeast(0)))
+        error = when {
+            picked.size > room -> "Send up to ${MessageSend.MAX_FILES} photos or videos at a time."
+            else -> notice ?: error
+        }
+    }
+
+    fun detach(item: PreparedMedia) {
+        pending = pending.filter { it !== item }
+        MediaImport.discard(listOf(item))
+    }
+
+    val canSend: Boolean get() = !sending && (draft.isNotBlank() || pending.isNotEmpty())
 
     suspend fun send() {
         if (!canSend) return
         val body = draft.trim()
+        val files = pending
         sending = true
         error = null
         try {
-            val message = client.send(area.sendMessage(jobId, body)).message
+            val message = client.send(area.sendMessage(jobId, body, files)).message
             state = Loadable.Loaded((state.value ?: emptyList()) + message)
             draft = ""
+            pending = emptyList()
+            MediaImport.discard(files)
+        } catch (e: CancellationException) {
+            throw e
         } catch (apiError: ApiError) {
-            error = apiError.first("body") ?: apiError.userMessage
+            error = apiError.first("body") ?: apiError.firstUnder("attachments") ?: apiError.userMessage
         } catch (e: Exception) {
             error = e.userMessage
         } finally {
@@ -302,6 +358,14 @@ fun ConversationScreen(jobId: Int, title: String, subtitle: String?, readOnly: B
             if (!environment.realtime.connected) model.load()
         }
     }
+    // Attachment links expire after 6 hours: coming back to the app
+    // re-reads the thread so every URL on screen is fresh.
+    var resumed by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(model) {
+        if (resumed) scope.launch { model.load() }
+        resumed = true
+        onPauseOrDispose { }
+    }
     val conversationId = model.conversationId
     DisposableEffect(conversationId) {
         val live = conversationId?.let { id -> environment.realtime.subscribe("conversation.$id") { event, payload -> model.receive(event, payload, scope) } }
@@ -348,22 +412,7 @@ fun ConversationScreen(jobId: Int, title: String, subtitle: String?, readOnly: B
                 if (readOnly) {
                     ZCaption("This conversation is closed.", modifier = Modifier.padding(ZSpacing.md))
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().background(colors.surface.copy(alpha = 0.95f)).padding(ZSpacing.sm).imePadding(),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(ZSpacing.xs),
-                    ) {
-                        OutlinedTextField(
-                            value = model.draft, onValueChange = { model.draft = it }, modifier = Modifier.weight(1f), maxLines = 5,
-                            placeholder = { Text("Message", style = ZType.body, color = colors.inkFaint) },
-                            textStyle = ZType.body.copy(color = colors.ink), shape = RoundedCornerShape(18.dp),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = colors.navy, unfocusedBorderColor = colors.borderStrong, focusedContainerColor = colors.surface, unfocusedContainerColor = colors.surface),
-                        )
-                        IconButton(
-                            onClick = { scope.launch { model.send() } }, enabled = model.canSend,
-                            modifier = Modifier.size(44.dp).clip(CircleShape).background(if (model.canSend) colors.navy else colors.inkFaint),
-                        ) { Icon(Icons.Filled.ArrowUpward, contentDescription = "Send", tint = colors.onBrand) }
-                    }
+                    Composer(model)
                 }
             }
         }
@@ -384,22 +433,157 @@ fun ConversationScreen(jobId: Int, title: String, subtitle: String?, readOnly: B
     }
 }
 
+/// The composer row (docs/mobile-api.md UI kit): attach (paperclip),
+/// emoji (smiley), the field, Send; picked files in a strip above it as
+/// 64dp tiles with a ×. On a phone the emoji panel takes the keyboard's
+/// place; tapping the field brings the keyboard back.
+@Composable
+private fun Composer(model: ConversationModel) {
+    val colors = ZTheme.colors
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = remember { FocusRequester() }
+    var field by remember { mutableStateOf(TextFieldValue(model.draft)) }
+    var emoji by remember { mutableStateOf(false) }
+    var attachMenu by remember { mutableStateOf(false) }
+    val picker = rememberMediaPicker(MessageSend.MAX_FILES) { picked -> model.attach(picked.items, picked.notice) }
+    // A send clears the model's draft: follow it.
+    LaunchedEffect(model.draft) { if (field.text != model.draft) field = TextFieldValue(model.draft) }
+    BackHandler(enabled = emoji) { emoji = false }
+    val fieldTaps = remember { MutableInteractionSource() }
+    LaunchedEffect(fieldTaps) {
+        fieldTaps.interactions.collect { if (it is PressInteraction.Release && emoji) { emoji = false; keyboard?.show() } }
+    }
+
+    fun insert(text: String) {
+        val start = minOf(field.selection.start, field.selection.end)
+        val end = maxOf(field.selection.start, field.selection.end)
+        val next = field.text.replaceRange(start, end, text)
+        field = TextFieldValue(next, TextRange(start + text.length))
+        model.draft = next
+    }
+
+    Column(modifier = Modifier.fillMaxWidth().background(colors.surface.copy(alpha = 0.95f)).then(if (emoji) Modifier.navigationBarsPadding() else Modifier.imePadding())) {
+        if (model.pending.isNotEmpty() || picker.preparing) {
+            LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = ZSpacing.sm, end = ZSpacing.sm, top = ZSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(ZSpacing.xs),
+            ) {
+                items(model.pending.size) { i ->
+                    val item = model.pending[i]
+                    PendingTile(item, onRemove = { model.detach(item) })
+                }
+                if (picker.preparing) item {
+                    Box(Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceSunken), contentAlignment = Alignment.Center) { ZSpinner(size = 20.dp) }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(ZSpacing.sm),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Box {
+                IconButton(onClick = { attachMenu = true }, enabled = !model.sending && model.pending.size < MessageSend.MAX_FILES) {
+                    Icon(Icons.Filled.AttachFile, contentDescription = "Add a photo or video", tint = colors.inkMuted)
+                }
+                MediaSourceMenu(attachMenu, { attachMenu = false }, picker)
+            }
+            IconButton(onClick = {
+                if (emoji) { emoji = false; focus.requestFocus(); keyboard?.show() } else { keyboard?.hide(); emoji = true }
+            }) {
+                Icon(if (emoji) Icons.Filled.Keyboard else Icons.Outlined.EmojiEmotions, contentDescription = if (emoji) "Show keyboard" else "Emoji", tint = if (emoji) colors.navy else colors.inkMuted)
+            }
+            OutlinedTextField(
+                value = field, onValueChange = { field = it; model.draft = it.text },
+                modifier = Modifier.weight(1f).focusRequester(focus), maxLines = 5, interactionSource = fieldTaps,
+                placeholder = { Text("Message", style = ZType.body, color = colors.inkFaint) },
+                textStyle = ZType.body.copy(color = colors.ink), shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = colors.navy, unfocusedBorderColor = colors.borderStrong, focusedContainerColor = colors.surface, unfocusedContainerColor = colors.surface),
+            )
+            IconButton(
+                onClick = { scope.launch { model.send() } }, enabled = model.canSend && !picker.preparing,
+                modifier = Modifier.padding(start = 4.dp).size(44.dp).clip(CircleShape).background(if (model.canSend && !picker.preparing) colors.navy else colors.inkFaint),
+            ) {
+                if (model.sending) ZSpinner(size = 18.dp, color = colors.onBrand)
+                else Icon(Icons.Filled.ArrowUpward, contentDescription = "Send", tint = colors.onBrand)
+            }
+        }
+        if (emoji) EmojiPanel(onPick = { insert(it) })
+    }
+}
+
+/// A picked file in the strip: 64dp, rounded 10, × to drop it; a video
+/// shows its poster, a small play mark and its length.
+@Composable
+private fun PendingTile(item: PreparedMedia, onRemove: () -> Unit) {
+    val preview = when (item) {
+        is PreparedMedia.Photo -> MediaItem("pending-${System.identityHashCode(item)}", "", null)
+        is PreparedMedia.Video -> MediaItem("pending-${System.identityHashCode(item)}", "", null, isVideo = true, durationSeconds = item.durationSeconds)
+    }
+    val bytes = when (item) { is PreparedMedia.Photo -> item.jpeg; is PreparedMedia.Video -> item.poster }
+    MediaTile(
+        preview, size = 64.dp, radius = 10.dp, image = bytes,
+        onRemove = onRemove, removeLabel = if (item.isVideo) "Remove video" else "Remove photo",
+    )
+}
+
 @Composable
 fun MessageBubble(message: Message, senderLine: String? = null) {
     val colors = ZTheme.colors
+    var viewing by remember { mutableStateOf<Int?>(null) }
+    val media = remember(message.attachments) { message.attachments.map { it.mediaItem(ThreadMedia.caption(message)) } }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
         Column(horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.widthIn(max = 300.dp)) {
             // Who's talking, once per run of their messages.
             senderLine?.let { ZCaption(it, tone = ZTextTone.FAINT, maxLines = 1) }
-            Text(
-                message.body, style = ZType.body, color = if (message.mine) Color.White else colors.ink,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (message.mine) colors.navy else colors.surface)
-                    .then(if (!message.mine) Modifier.border(1.dp, colors.border, RoundedCornerShape(16.dp)) else Modifier)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
+            if (message.isJumboEmoji) {
+                // 1 to 3 emoji alone: large, no bubble.
+                Text(message.body.trim(), fontSize = 34.sp, lineHeight = 42.sp)
+            } else {
+                val shape = RoundedCornerShape(16.dp)
+                Column(
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(if (message.mine) colors.navy else colors.surface)
+                        .then(if (!message.mine) Modifier.border(1.dp, colors.border, shape) else Modifier)
+                        .padding(if (media.isEmpty()) 0.dp else 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (media.isNotEmpty()) BubbleMedia(media) { viewing = it }
+                    if (message.body.isNotBlank()) {
+                        Text(
+                            message.body, style = ZType.body, color = if (message.mine) Color.White else colors.ink,
+                            modifier = Modifier.padding(horizontal = if (media.isEmpty()) 14.dp else 10.dp, vertical = if (media.isEmpty()) 10.dp else 6.dp),
+                        )
+                    }
+                }
+            }
             message.createdAt?.let { ZCaption(Dates.time(it), tone = ZTextTone.FAINT) }
+        }
+    }
+    viewing?.let { start -> MediaViewer(media, start) { viewing = null } }
+}
+
+/// Media above the words: one item up to 240dp wide keeping its shape
+/// (clamped 3:4 to 16:9, unknown 4:3); two or more as a 2-column grid of
+/// square 120dp tiles, rounded 14.
+@Composable
+private fun BubbleMedia(items: List<MediaItem>, open: (Int) -> Unit) {
+    if (items.size == 1) {
+        val item = items.first()
+        MediaTile(
+            item, size = null, radius = 14.dp, onClick = { open(0) },
+            modifier = Modifier.width(MediaLayout.SINGLE_MAX_WIDTH.dp).aspectRatio(MediaLayout.aspect(item.width, item.height)),
+            image = if (item.isVideo) item.thumbUrl else item.url,
+        )
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items.chunked(2).forEachIndexed { row, pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                pair.forEachIndexed { col, item -> MediaTile(item, size = MediaLayout.GRID_TILE.dp, radius = 14.dp, onClick = { open(row * 2 + col) }) }
+            }
         }
     }
 }

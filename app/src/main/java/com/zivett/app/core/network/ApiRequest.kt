@@ -22,6 +22,9 @@ class ApiRequest<T>(
     /// still *accept* one, but a stale token on a public call should
     /// never be the reason it fails.
     val authenticated: Boolean = true,
+    /// A multipart body that streams its file parts (videos); `body` is
+    /// null then and the client writes the form itself.
+    val form: MultipartForm? = null,
     val decode: (ByteArray) -> T,
 ) {
     enum class Method { GET, POST, PUT, PATCH, DELETE }
@@ -77,30 +80,80 @@ class ApiRequest<T>(
         fun bytes(path: String): ApiRequest<ByteArray> = ApiRequest(Method.GET, path) { it }
 
         /// Multipart upload decoding to T.
-        inline fun <reified T> multipart(path: String, form: MultipartForm, authenticated: Boolean = true): ApiRequest<T> =
-            json(Method.POST, path, emptyList(), form.body(), form.contentType, authenticated)
+        inline fun <reified T> multipart(path: String, form: MultipartForm, authenticated: Boolean = true): ApiRequest<T> {
+            val plain = json<T>(Method.POST, path, emptyList(), if (form.streams) null else form.body(), form.contentType, authenticated)
+            return if (form.streams) ApiRequest(plain.method, plain.path, plain.query, null, plain.contentType, plain.authenticated, form, plain.decode) else plain
+        }
     }
 }
 
-/// Minimal multipart/form-data builder for photo and document uploads.
+/// Minimal multipart/form-data builder for photo, video and document
+/// uploads. File parts can be bytes or a FILE on disk: a file part is
+/// streamed when the request goes out (`writeTo`), so a 50 MB video
+/// never sits in memory.
 class MultipartForm {
     val boundary = "zivett-${UUID.randomUUID()}"
-    private val parts = java.io.ByteArrayOutputStream()
+    private val parts = mutableListOf<Part>()
+
+    private sealed interface Part {
+        val head: ByteArray
+        class Bytes(override val head: ByteArray, val data: ByteArray) : Part
+        class Disk(override val head: ByteArray, val file: java.io.File) : Part
+    }
 
     val contentType: String get() = "multipart/form-data; boundary=$boundary"
 
-    /// Parts plus the closing boundary — always a complete body.
-    fun body(): ByteArray = parts.toByteArray() + "--$boundary--\r\n".encodeToByteArray()
+    /// The field names in order: what tests assert against.
+    val fieldNames: List<String> get() = names.toList()
+    private val names = mutableListOf<String>()
+
+    /// Whether any part streams from disk (the client then streams).
+    val streams: Boolean get() = parts.any { it is Part.Disk }
+
+    /// Parts plus the closing boundary, in memory: always a complete body.
+    fun body(): ByteArray = java.io.ByteArrayOutputStream().also { writeTo(it) }.toByteArray()
+
+    /// Every byte `writeTo` will write.
+    fun contentLength(): Long = parts.sumOf { part ->
+        part.head.size.toLong() + 2 + when (part) {
+            is Part.Bytes -> part.data.size.toLong()
+            is Part.Disk -> part.file.length()
+        }
+    } + closing.size
+
+    fun writeTo(out: java.io.OutputStream) {
+        for (part in parts) {
+            out.write(part.head)
+            when (part) {
+                is Part.Bytes -> out.write(part.data)
+                is Part.Disk -> part.file.inputStream().use { it.copyTo(out, 64 * 1024) }
+            }
+            out.write(CRLF)
+        }
+        out.write(closing)
+    }
+
+    private val closing: ByteArray get() = "--$boundary--\r\n".encodeToByteArray()
 
     fun addField(name: String, value: String) {
-        parts.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n".encodeToByteArray())
+        names += name
+        parts += Part.Bytes("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n".encodeToByteArray(), value.encodeToByteArray())
     }
 
     fun addFile(name: String, filename: String, mimeType: String, data: ByteArray) {
-        parts.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"; filename=\"$filename\"\r\nContent-Type: $mimeType\r\n\r\n".encodeToByteArray())
-        parts.write(data)
-        parts.write("\r\n".encodeToByteArray())
+        names += name
+        parts += Part.Bytes(fileHead(name, filename, mimeType), data)
     }
+
+    fun addFile(name: String, filename: String, mimeType: String, file: java.io.File) {
+        names += name
+        parts += Part.Disk(fileHead(name, filename, mimeType), file)
+    }
+
+    private fun fileHead(name: String, filename: String, mimeType: String) =
+        "--$boundary\r\nContent-Disposition: form-data; name=\"$name\"; filename=\"$filename\"\r\nContent-Type: $mimeType\r\n\r\n".encodeToByteArray()
+
+    private companion object { val CRLF = "\r\n".encodeToByteArray() }
 }
 
 @Suppress("unused")

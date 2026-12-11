@@ -9,6 +9,7 @@ import com.zivett.app.app.AppConfig
 import com.zivett.app.core.PendingReferral
 import com.zivett.app.core.push.PushRegistration
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import org.osmdroid.config.Configuration
@@ -33,6 +34,16 @@ class ZivettApplication : Application(), SingletonImageLoader.Factory {
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
             .build()
     }
+}
+
+/// The same rewrite for players that don't fetch through Coil (the
+/// MediaViewer's ExoPlayer). A no-op in release builds.
+fun debugLocalUrl(context: android.content.Context, url: String): String {
+    if (!BuildConfig.BACKEND_SWITCHER) return url
+    val parsed = url.toHttpUrlOrNull() ?: return url
+    if (parsed.host != "localhost" && parsed.host != "127.0.0.1") return url
+    val base = runCatching { AppConfig.current(context).apiBaseUrl.toHttpUrl() }.getOrNull() ?: return url
+    return parsed.newBuilder().scheme(base.scheme).host(base.host).port(base.port).build().toString()
 }
 
 /// Debug builds only: the local Sail backend stamps absolute
