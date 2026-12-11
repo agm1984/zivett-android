@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
 
         PendingReferral.code(uri)?.let { code ->
             PendingReferral.code = code
+            PendingReferral.forHome = PendingReferral.forHome(uri)
             AppEvents.referralOpened = true
             return
         }

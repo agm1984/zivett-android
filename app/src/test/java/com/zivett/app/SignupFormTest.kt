@@ -34,4 +34,12 @@ class SignupFormTest {
         assertEquals("The two passwords don't match.", model.fieldErrors["password_confirmation"])
         assertTrue(client.sent.isEmpty())
     }
+
+    @Test fun aPartnersProLinkOpensTheProSignupButTheirHomeownerLinkDoesNot() {
+        assertTrue(SignupFormModel.presetsCompany("partner", forHome = false))
+        assertFalse(SignupFormModel.presetsCompany("partner", forHome = true))
+        assertTrue(SignupFormModel.presetsCompany("rep", forHome = false))
+        assertTrue(SignupFormModel.presetsCompany("company", forHome = true))
+        assertFalse(SignupFormModel.presetsCompany("customer", forHome = false))
+    }
 }
