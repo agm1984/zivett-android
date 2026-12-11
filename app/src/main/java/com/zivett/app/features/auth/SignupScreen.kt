@@ -71,6 +71,15 @@ data class SignupRoleOption(val role: UserRole, val code: String, val title: Str
 }
 
 class SignupFormModel(initialRole: UserRole? = null) {
+    companion object {
+        /// Which invites open the Pro signup: the web's /r split.
+        fun presetsCompany(kind: String?, forHome: Boolean): Boolean = when (kind) {
+            "company", "rep" -> true
+            "partner" -> !forHome
+            else -> false
+        }
+    }
+
     var form by mutableStateOf(RegistrationForm(role = initialRole?.takeIf { it in UserRole.registrable } ?: UserRole.CUSTOMER))
     var submitting by mutableStateOf(false)
     var fieldErrors by mutableStateOf<Map<String, String>>(emptyMap())
@@ -114,6 +123,14 @@ class SignupFormModel(initialRole: UserRole? = null) {
             if (invite.kind == "company" && form.role == UserRole.COMPANY && invite.name != null) {
                 return Banner(invite.name, " invited your business to ZiVETT.", ZTone.SUCCESS)
             }
+            if (invite.kind == "rep" && invite.firstName != null) {
+                return Banner("${invite.firstName} from ZiVETT invited you", ". Finish signing up and your account lands with them.", ZTone.SUCCESS)
+            }
+            if (invite.kind == "partner" && invite.firstName != null) {
+                val rest = if (form.role == UserRole.COMPANY) ". Create your company account, get verified, and start receiving qualified jobs."
+                else ". Sign up to find trusted, verified local Pros."
+                return Banner("${invite.firstName}, a ZiVETT Partner, invited you", rest, ZTone.SUCCESS)
+            }
             return null
         }
 
@@ -125,9 +142,11 @@ class SignupFormModel(initialRole: UserRole? = null) {
         val code = PendingReferral.code ?: return
         form = form.copy(referralCode = code)
         invite = runCatching { client.send(MarketingEndpoints.referral(code)) }.getOrNull()
-        // A company code presets the company role (the web's /r redirect
-        // appends &role=company) — but never overrides an explicit pick.
-        if (invite?.kind == "company" && form.role == UserRole.CUSTOMER) form = form.copy(role = UserRole.COMPANY)
+        // Company and sales-rep codes, and a partner's Pro link, preset
+        // the company role (the web's /r redirect appends &role=company);
+        // a partner's homeowner link stays on homeowner. Never overrides
+        // an explicit pick.
+        if (form.role == UserRole.CUSTOMER && presetsCompany(invite?.kind, PendingReferral.forHome)) form = form.copy(role = UserRole.COMPANY)
     }
 
     suspend fun submit(session: AuthSession) {
@@ -145,6 +164,7 @@ class SignupFormModel(initialRole: UserRole? = null) {
         try {
             session.register(payload)
             PendingReferral.code = null
+            PendingReferral.forHome = false
         } catch (error: ApiError) {
             apply(error)
         } catch (error: Exception) {
