@@ -462,7 +462,9 @@ data class CustomerHome(
 @Serializable
 data class JobLocation(val points: List<Point> = emptyList(), val updatedAt: Instant? = null) {
     @Serializable
-    data class Point(val lat: Double, val lng: Double, val at: Instant? = null)
+    /// `id` rides every point since 2026-11-28 (the live ping names it, and
+    /// `?after={id}` returns only newer points); null on an older server.
+    data class Point(val lat: Double, val lng: Double, val at: Instant? = null, val id: Int? = null)
 
     val latest: Point? get() = points.lastOrNull()
 }

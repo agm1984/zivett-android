@@ -25,7 +25,8 @@ object CustomerEndpoints {
     fun warranties() = ApiRequest.get<JobsResponse>("api/customer/warranties")
     fun invoices() = ApiRequest.get<InvoicesResponse>("api/customer/invoices")
     fun invoice(id: Int) = ApiRequest.get<InvoiceResponse>("api/customer/invoices/$id")
-    fun location(jobId: Int) = ApiRequest.get<JobLocation>("api/customer/jobs/$jobId/location")
+    /// `after` (a point id) returns only the newer points.
+    fun location(jobId: Int, after: Int? = null) = ApiRequest.get<JobLocation>("api/customer/jobs/$jobId/location", query = listOfNotNull(after?.let { "after" to it.toString() }))
 
     // Job actions
     fun cancel(jobId: Int) = ApiRequest.post<JobResponse>("api/customer/jobs/$jobId/cancel")
@@ -184,7 +185,9 @@ data class BookJobBody(
 }
 
 /// Always the split pair — the server ignores a single `name`.
-@Serializable data class UpdateProfileBody(val firstName: String? = null, val lastName: String? = null, val email: String? = null, val phone: String? = null)
+/// `currentPassword` rides ONLY when the email changes: the server 422s
+/// `current_password` on a new email without the account's password.
+@Serializable data class UpdateProfileBody(val firstName: String? = null, val lastName: String? = null, val email: String? = null, val phone: String? = null, val currentPassword: String? = null)
 @Serializable data class PreferencesBody(val email: Map<String, Boolean>? = null, val sms: Boolean? = null, val marketing: Boolean? = null)
 
 @Serializable

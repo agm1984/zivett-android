@@ -240,7 +240,7 @@ class MyDayTest {
         assertNull(model.date)
         client.sent.clear()
         model.advance(today.jobs[0])
-        assertEquals(listOf("POST ${CompanyEndpoints.advance(7).path}", "GET ${MyDayEndpoints.day().path}"), client.sent)
+        assertEquals(listOf("POST ${CompanyEndpoints.advance(7, today.jobs[0].status).path}", "GET ${MyDayEndpoints.day().path}"), client.sent)
         client.sent.clear()
         client.responses[MyDayEndpoints.clockIn(12).path] = OwnJobResponse(com.zivett.app.core.models.OwnJob(id = 12))
         model.clockIn(today.jobs[1])
