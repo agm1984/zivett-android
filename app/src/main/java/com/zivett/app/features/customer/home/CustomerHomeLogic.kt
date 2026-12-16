@@ -128,7 +128,7 @@ object HomeHeroLogic {
     fun proLine(quote: Quote): String {
         val baseTier = when (quote.company?.plan) {
             "elite" -> "ZiVETT Elite professional"
-            "pro" -> "ZiVETT Pro professional"
+            "pro" -> "ZiVETT Classic professional"
             else -> "ZiVETT-verified professional"
         }
         val name = quote.company?.name

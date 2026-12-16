@@ -55,7 +55,7 @@ class OwnDocumentsTest {
     @Test fun listsDecodeWithTheirCounts() {
         val quotes = JsonCoding.json.decodeFromString<ProQuotesResponse>("""
         {"quotes": [], "total": 0, "has_more": false, "counts": {"draft": 1, "sent": 2, "accepted": 0, "declined": 0, "expired": 3},
-         "quotes_left_this_month": 7, "quotes_per_month": 10, "upgrade": {"key": "pro", "name": "Pro"}}
+         "quotes_left_this_month": 7, "quotes_per_month": 10, "upgrade": {"key": "pro", "name": "Classic"}}
         """)
         assertEquals(3, quotes.counts["expired"])
         assertEquals("7 of 10 quotes left this month.", OwnQuotesLogic.allowanceLine(quotes.quotesLeftThisMonth, quotes.quotesPerMonth))

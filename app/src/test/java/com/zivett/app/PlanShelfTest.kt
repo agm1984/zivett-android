@@ -42,7 +42,7 @@ private fun companyShelf(
     accountId: String? = "org-token",
     store: SubscriptionResponse.Subscription.Store? = null,
 ) = SubscriptionResponse(
-    plans = listOf(plan(3, "elite", "Elite", 3, 9900, 99000), plan(1, "basic", "Basic", 1, 0, 2500), plan(2, "pro", "Pro", 2, 4900, 49000)),
+    plans = listOf(plan(3, "elite", "Elite", 3, 9900, 99000), plan(1, "basic", "Basic", 1, 0, 2500), plan(2, "pro", "Classic", 2, 4900, 49000)),
     subscription = SubscriptionResponse.Subscription(planId = planId, planKey = "basic", interval = interval, changedAt = changedAt, canManage = accountId != null, provider = provider, webTermPaid = webTermPaid, store = store),
     googlePlay = SubscriptionResponse.GooglePlay(
         products = listOf(SubscriptionResponse.GooglePlay.Product(BASIC, 1, "basic"), SubscriptionResponse.GooglePlay.Product(PRO, 2, "pro"), SubscriptionResponse.GooglePlay.Product(ELITE, 3, "elite")),
@@ -51,7 +51,7 @@ private fun companyShelf(
     ),
 )
 
-private val proProduct = StoreProduct(PRO, "Pro", listOf(StorePricingTerm(StoreBillingPlan.YEARLY, "$576.99"), StorePricingTerm(StoreBillingPlan.MONTHLY, "$57.99")), "$48.08", 17)
+private val proProduct = StoreProduct(PRO, "Classic", listOf(StorePricingTerm(StoreBillingPlan.YEARLY, "$576.99"), StorePricingTerm(StoreBillingPlan.MONTHLY, "$57.99")), "$48.08", 17)
 private val basicProduct = StoreProduct(BASIC, "Basic", listOf(StorePricingTerm(StoreBillingPlan.YEARLY, "$29.99")), "$2.50")
 
 class PlanShelfTest {
@@ -89,7 +89,7 @@ class PlanShelfTest {
 
     @Test fun cardsRunInTierOrderMonthlyFirstWithPlayPrices() {
         val cards = PlanShelf.cards(companyShelf(), mapOf(PRO to proProduct, BASIC to basicProduct))
-        assertEquals(listOf("Basic", "Pro", "Elite"), cards.map { it.plan.name })
+        assertEquals(listOf("Basic", "Classic", "Elite"), cards.map { it.plan.name })
         assertFalse(cards[0].isCurrent) // defaulted, not chosen
         assertEquals(listOf("$29.99/year"), cards[0].options.map { it.price })
         assertEquals("Paid upfront for the year · yearly only", cards[0].options[0].detail) // no monthly = no per-month anchor
@@ -152,7 +152,7 @@ class PlanPickerModelTest {
         assertEquals(listOf(Triple(PRO, StoreBillingPlan.MONTHLY, null as StoreReplacement?)), store.purchases)
         assertTrue("POST api/company/subscription/google-play" in client.sent)
         assertEquals(listOf("tok-1"), store.acknowledged)
-        assertEquals("You're on Pro.", model.notice)
+        assertEquals("You're on Classic.", model.notice)
         assertEquals(PlanShelf.Mode.STORE_BILLED, PlanShelf.mode(model.state.value!!))
     }
 
