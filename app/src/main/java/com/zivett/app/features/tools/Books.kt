@@ -405,7 +405,7 @@ private fun PayrollShiftSheet(userId: Int, initial: ShiftForm, model: PayrollMod
 
 // ── Reports ─────────────────────────────────────────────────────────
 
-/// Reports on the company's own work (web `Reports.vue`, Pro and Elite):
+/// Reports on the company's own work (web `Reports.vue`, Classic and Elite):
 /// invoiced, collected, costs and what's left by month, quotes won, days
 /// to pay, top customers and trades.
 @Composable

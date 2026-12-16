@@ -48,6 +48,15 @@ class BusinessToolsTest {
         assertFalse(Access.toolsOnly(Fixtures.user(UserRole.COMPANY, organization = org(approved = false, submitted = true, setup = true))))
         assertFalse(Access.toolsOnly(Fixtures.user(UserRole.COMPANY, organization = org(approved = false, submitted = false, setup = false))))
         assertFalse(Access.toolsOnly(Fixtures.user(UserRole.COMPANY, organization = org(approved = false, submitted = false, setup = true, tools = false))))
+        // Server 2026-12-15: a Basic company past its free month keeps the
+        // switch on but loses the section, so it isn't tools-only any more.
+        val locked = Fixtures.user(UserRole.COMPANY, organization = org(approved = false, submitted = false, setup = true)).copy(permissions = listOf("dashboard"))
+        assertFalse(Access.toolsOnly(locked))
+    }
+
+    @Test fun theProPlanTagReadsClassic() {
+        assertEquals("CLASSIC", com.zivett.app.design.planTagLabel("PRO"))
+        assertEquals("ELITE", com.zivett.app.design.planTagLabel("elite"))
     }
 
     @Test fun payrollRowsNeedTheSessionFlag() {
@@ -72,7 +81,7 @@ class BusinessToolsTest {
         val overview = JsonCoding.json.decodeFromString<ToolsOverview>("""
         {"business_tools": {"enabled": true, "enabled_at": "2026-11-01T10:00:00.000000Z", "enabled_by": "Ola", "unlimited": false, "tools_only": false,
           "self_serve": true, "allowances": {"customers": 50, "quotes_per_month": 10, "members": true, "reminders": true, "reports": false, "unlimited": false},
-          "plan": "Basic", "upgrade": {"key": "pro", "name": "Pro", "price_cents": 4900, "yearly_price_cents": 49000, "customers": null, "quotes_per_month": null},
+          "plan": "Basic", "upgrade": {"key": "pro", "name": "Classic", "price_cents": 4900, "yearly_price_cents": 49000, "customers": null, "quotes_per_month": null},
           "email": {"sent_today": 0}},
          "reminders": {"allowed": true, "upgrade": null, "settings": {"appointment": true, "quote_follow_up": false, "invoice_overdue": true}, "defaulted": false, "follow_up_days": 3, "can_edit": true},
          "stats": {"customers": 12, "active_jobs": 3, "pending_quotes": 2, "outstanding_invoices": 1, "outstanding_cents": 40450, "paid_this_month_cents": 120000}}
@@ -120,7 +129,7 @@ class BusinessToolsTest {
         {"customers": [{"id": 9, "name": "Pat Lee", "email": null, "phone": "(250) 555-0101", "source": "referral", "source_label": "Referral",
           "address": "1 Front St, Nanaimo BC", "addresses_count": 2, "archived": false, "balance_cents": 1200, "created_at": "2026-11-01T00:00:00.000000Z"}],
          "total": 1, "has_more": false, "counts": {"active": 1, "archived": 0},
-         "allowance": {"limit": 1, "upgrade": {"key": "pro", "name": "Pro", "price_cents": 4900}, "used": 1},
+         "allowance": {"limit": 1, "upgrade": {"key": "pro", "name": "Classic", "price_cents": 4900}, "used": 1},
          "sources": [{"value": "referral", "label": "Referral"}],
          "exception_requests": [{"id": 1, "customer_name": "Sam", "customer_id": null, "job_code": "Z-AAA111", "status": "pending", "decision_note": null, "created_at": "2026-11-20T00:00:00.000000Z", "decided_at": null}]}
         """)

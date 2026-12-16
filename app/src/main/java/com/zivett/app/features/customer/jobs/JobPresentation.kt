@@ -312,7 +312,7 @@ object JobPresentation {
     fun proLine(company: CompanySummary?): String {
         val tier = when (company?.plan) {
             "elite" -> "ZiVETT Elite"
-            "pro" -> "ZiVETT Pro"
+            "pro" -> "ZiVETT Classic"
             else -> "ZiVETT-verified"
         }
         val rating = company?.rating

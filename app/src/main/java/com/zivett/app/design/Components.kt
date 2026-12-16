@@ -592,12 +592,16 @@ fun ZPlanTag(plan: String) {
     val colors = ZTheme.colors
     val gold = plan.lowercase() in setOf("elite", "premium")
     Text(
-        plan.uppercase(),
+        planTagLabel(plan),
         style = ZType.mono.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp),
         color = if (gold) colors.navyDeep else colors.onBrand,
         modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (gold) colors.star else colors.navy).padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
+
+/// The plan keyed `pro` has been called Classic since 2026-12-15 (web
+/// `RpCompanyName`); its key stayed, so the tag maps it.
+fun planTagLabel(plan: String): String = if (plan.lowercase() == "pro") "CLASSIC" else plan.uppercase()
 
 enum class ZAvatarShape { PERSON, COMPANY }
 

@@ -66,6 +66,6 @@ class BooksTest {
         assertEquals("Nov 2026", BooksLogic.month("2026-11"))
         assertEquals(0.5f, BooksLogic.share(25, 50), 0.0001f)
         assertEquals(0f, BooksLogic.share(10, 0), 0.0001f)
-        assertFalse(JsonCoding.json.decodeFromString<ProReport>("""{"allowed": false, "upgrade": {"key": "pro", "name": "Pro", "price_cents": 4900}}""").allowed)
+        assertFalse(JsonCoding.json.decodeFromString<ProReport>("""{"allowed": false, "upgrade": {"key": "pro", "name": "Classic", "price_cents": 4900}}""").allowed)
     }
 }
